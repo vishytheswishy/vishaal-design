@@ -4,7 +4,7 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import letterShapes from "./letters.json";
 import { CLEAR, canvasTexture, ghostMaterial, inkMaterial, photoMaterial, solid } from "./materials";
-import { type Hot, label, newCanvas, type Picture, type Sheet } from "./papers";
+import { type Fold, type Hot, label, newCanvas, type Picture, type Sheet } from "./papers";
 
 type Point = [x: number, y: number];
 export type InkMesh = THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
@@ -20,32 +20,105 @@ const box = (w: number, h: number, d: number, segments: number, radius: number) 
   new RoundedBoxGeometry(w, h, d, segments, radius);
 
 /* ---------- paper and photos ---------- */
-/** A sheet whose lower edge lifts by `curl`. */
-function sheetGeometry(w: number, h: number, curl: number, seed: number) {
+/** How far a curled sheet stands off the fridge. `x` and `y` run from -0.5 to 0.5 across it. */
+function lift(x: number, y: number, curl: number, lean: number) {
+  const down = Math.max(0, 0.32 - y);
+  const side = Math.max(0, Math.abs(x) - 0.3);
+  return curl * down * down * (1 + lean * x * 1.6) + curl * 0.88 * side * side;
+}
+const leanOf = (w: number) => ((Math.trunc(w * 100) % 3) - 1) * 0.5;
+function sheetGeometry(w: number, h: number, curl: number, lean = 0) {
   const geometry = new THREE.PlaneGeometry(w, h, 20, 24);
   const position = geometry.attributes.position;
-  const lean = ((seed % 3) - 1) * 0.5;
-  for (let i = 0; i < position.count; i++) {
-    const x = position.getX(i) / w;
-    const y = position.getY(i) / h;
-    const down = Math.max(0, 0.32 - y);
-    const side = Math.max(0, Math.abs(x) - 0.3);
-    position.setZ(i, curl * down * down * (1 + lean * x * 1.6) + curl * 0.88 * side * side);
-  }
+  for (let i = 0; i < position.count; i++)
+    position.setZ(i, lift(position.getX(i) / w, position.getY(i) / h, curl, lean));
   geometry.computeVertexNormals();
   return geometry;
 }
 
 /** A printed card. Its ink mesh carries the card's links in `userData.hot`. */
 export function paper(sheet: Sheet, color: string, { curl = 0.14, roughness = 0.95 } = {}) {
+  return printed(sheetGeometry(sheet.w, sheet.h, curl, leanOf(sheet.w)), sheet, color, roughness);
+}
+function printed(geometry: THREE.BufferGeometry, sheet: Sheet, color: string, roughness: number) {
   const group = new THREE.Group();
-  const geometry = sheetGeometry(sheet.w, sheet.h, curl, Math.trunc(sheet.w * 100));
   add(group, geometry, solid(color, { roughness, side: THREE.DoubleSide }));
   const ink: InkMesh = new THREE.Mesh(geometry, inkMaterial(canvasTexture(sheet.canvas, 8)));
   ink.layers.set(CLEAR);
   ink.userData.hot = sheet.hot satisfies Hot[];
   group.add(ink);
   return { group, ink };
+}
+
+/**
+ * A printed card with a strip folded into it like an accordion. `unfold` takes 0 to 1 and returns how much longer that
+ * makes the card. Its top edge stays where it is when the strip is folded away.
+ */
+export function foldedPaper(sheet: Sheet, fold: Fold, color: string, curl: number) {
+  const { w, h } = sheet;
+  const shut = h - fold.length;
+  const across = 16;
+  // Each section has its own vertices, so the creases stay sharp.
+  const panel = fold.length / fold.panels;
+  const sections = [
+    { from: 0, length: fold.from, rows: 12, turn: 0 },
+    ...Array.from({ length: fold.panels }, (_, i) => ({
+      from: fold.from + i * panel,
+      length: panel,
+      rows: 2,
+      turn: i % 2 ? -1 : 1,
+    })),
+    { from: fold.from + fold.length, length: h - fold.from - fold.length, rows: 12, turn: 0 },
+  ];
+  const uv: number[] = [],
+    index: number[] = [];
+  for (const { from, length, rows } of sections)
+    for (let row = 0; row <= rows; row++)
+      for (let column = 0; column <= across; column++) {
+        const at = uv.length / 2;
+        uv.push(column / across, 1 - (from + (length * row) / rows) / h);
+        if (row < rows && column < across)
+          index.push(at, at + across + 1, at + 1, at + 1, at + across + 1, at + across + 2);
+      }
+  const geometry = new THREE.BufferGeometry();
+  const position = new THREE.Float32BufferAttribute(new Float32Array((uv.length / 2) * 3), 3);
+  geometry.setAttribute("position", position);
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  geometry.setIndex(index);
+
+  function unfold(open: number) {
+    const angle = (1 - open) * 1.5 + 0.08; // never quite flat again
+    const longer = fold.length * Math.cos(angle);
+    let i = 0,
+      top = 0,
+      out = 0;
+    for (const { length, rows, turn } of sections) {
+      const down = turn ? Math.cos(angle) : 1,
+        forward = turn * Math.sin(angle);
+      for (let row = 0; row <= rows; row++) {
+        const along = (length * row) / rows;
+        const y = top + along * down;
+        for (let column = 0; column <= across; column++) {
+          const x = column / across - 0.5;
+          position.setXYZ(
+            i++,
+            x * w,
+            shut / 2 - y,
+            out + along * forward + lift(x, 0.5 - y / (shut + longer), curl, leanOf(w)),
+          );
+        }
+      }
+      top += length * down;
+      out += length * forward;
+    }
+    position.needsUpdate = true;
+    geometry.computeVertexNormals();
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+    return longer;
+  }
+  unfold(0);
+  return { ...printed(geometry, sheet, color, 0.95), unfold };
 }
 
 /** A canvas shown at full resolution, with its shadow in the pixel world. */
@@ -77,7 +150,7 @@ export function print(image: Picture, height: number, frame: number, caption?: s
   g.drawImage(image, mat * k, mat * k, w * k, h * k);
   if (caption) label(g, caption, canvas.width / 2, (h + mat + 0.22) * k, 0.22 * k);
 
-  const group = clearMesh(canvas, sheetGeometry(W, H, 0, 1), false);
+  const group = clearMesh(canvas, sheetGeometry(W, H, 0), false);
   for (const mesh of group.children) mesh.position.z = 0.035;
   const wood = solid(FRAMES[frame % FRAMES.length], { roughness: 0.45, clearcoat: 0.3 });
   for (const side of [-1, 1]) {
@@ -95,7 +168,7 @@ export function poster(image: Picture, w: number, h: number) {
   const left = (image.width - w * k) / 2,
     top = (image.height - h * k) / 2;
   g.drawImage(image, left, top, w * k, h * k, 0, 0, canvas.width, canvas.height);
-  return clearMesh(canvas, sheetGeometry(w, h, 0, 1), false);
+  return clearMesh(canvas, sheetGeometry(w, h, 0), false);
 }
 
 /** A cut-out photo with a stepped, pixel-shaped white border. */
@@ -122,7 +195,7 @@ export function sticker(image: Picture, height: number, cell = 0.034) {
       if (nearFilled(x, y))
         g.fillRect(Math.floor(x * size), Math.floor(y * size), Math.ceil(size) + 1, Math.ceil(size) + 1);
   g.drawImage(image, pad * size, pad * size);
-  return clearMesh(canvas, sheetGeometry(nx * cell, ny * cell, 0.1, 1), true);
+  return clearMesh(canvas, sheetGeometry(nx * cell, ny * cell, 0.1), true);
 }
 
 /* ---------- magnets ---------- */
