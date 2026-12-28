@@ -8,7 +8,6 @@ import {
   CONTACT_NOTE,
   ELSEWHERE,
   EMAIL,
-  INTRO,
   MIXES,
   OUTSIDE,
   PATH,
@@ -29,7 +28,7 @@ export default function Page() {
       <Fridge />
       <main>
         <Section id="start" title={SITE.name} top>
-          <p>{INTRO.body}</p>
+          <p>{SITE.description}</p>
         </Section>
         <Section id="background" title={PATH.title}>
           <p>
