@@ -392,13 +392,14 @@ export const tape = () =>
   });
 
 export const outside = () =>
-  sheet(142, 117, "#ffa3b8", (pen) => {
+  sheet(142, 127, "#ffa3b8", (pen) => {
     pen.text("outside work", 10, 24, 15.5, { big: true, color: RED });
-    OUTSIDE.forEach(({ label, href }, i) => {
-      const y = 41 + i * 13;
+    let y = 41;
+    for (const { label, href } of OUTSIDE) {
       if (href) pen.anchor(label, 10, y, 8.6, href);
-      else pen.text(label, 10, y, 8.6);
-    });
+      else y = pen.wrap(label, 10, y, 122, 10.5, 8.6) - 10.5;
+      y += 13;
+    }
   });
 
 export const elsewhere = () =>

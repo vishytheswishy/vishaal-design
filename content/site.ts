@@ -183,8 +183,8 @@ export const LOFI = {
 export const OUTSIDE: { label: string; href?: string }[] = [
   { label: "mixes", href: SPOTIFY },
   { label: "photography" },
-  { label: "charlie, my cat" },
-  { label: "valorant, previously top 10k" },
+  { label: "full time cat dad" },
+  { label: "kind of good at video games, prev top 5k in na val" },
   { label: "one lofi album", href: LOFI.href },
   { label: "a feature on lofi covers", href: "https://www.youtube.com/watch?v=qdlE5HsdI98" },
 ];
