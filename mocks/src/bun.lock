@@ -1,0 +1,32 @@
+{
+  "lockfileVersion": 2,
+  "configVersion": 1,
+  "workspaces": {
+    "": {
+      "name": "vishaal-mocks",
+      "dependencies": {
+        "@fontsource/departure-mono": "^6.0.1",
+        "@fontsource/pixelify-sans": "^6.0.0",
+        "geist": "^1.10.0",
+        "opentype.js": "^2.0.2",
+        "three": "^0.188.0",
+        "wawoff2": "^2.0.1",
+      },
+    },
+  },
+  "packages": {
+    "@fontsource/departure-mono": ["@fontsource/departure-mono@6.0.1", "", {}, "sha512-6VidKjTPIz3+zQEviol5sZcXUoqlcuuDJsdOfIq3qJX06Gcz+wZI6UddWejUQhHVSmqBe0+e9Xb223Mmv5X85g=="],
+
+    "@fontsource/pixelify-sans": ["@fontsource/pixelify-sans@6.0.0", "", {}, "sha512-S/RBjutc/BphF1RreSKTKEVsaXadVdfmXqcyqiz6Z8+poy9X1dZfF57NkBMvu0JucjM9ItG6cnCObQcATNc1iQ=="],
+
+    "argparse": ["argparse@2.0.1", "", {}, "sha512-8+9WqebbFzpX9OR+Wa6O29asIogeRMzcGtAINdpMHHyAg10f05aSFVBbcEqGf/PXw1EjAZ+q2/bEBg3DvurK3Q=="],
+
+    "geist": ["geist@1.10.0", "", { "peerDependencies": { "next": ">=13.2.0" }, "optionalPeers": ["next"] }, "sha512-se//HRh8eqvCv5jtWppNgmtAegg9tDHEfLJJcd7uJTDD0PLNwD3HcLQISGXzksmKGEEqSOK2mAxU3foHLI1fjQ=="],
+
+    "opentype.js": ["opentype.js@2.0.2", "", { "bin": { "ot": "bin/ot" } }, "sha512-LliKRkSHBh8+muxnIv+d+C09WDH8KOJWttdsbRDpekgfSet0KkhbVVFPci+W8D+ijV52VhPvTipL+6FuYL0F+w=="],
+
+    "three": ["three@0.188.0", "", {}, "sha512-GaivmqgAanchd5Jcw3qV2BY6HwWjkJsYDIuG7MHFNAiVFqrJJjgUtZR+wfCNNIfoWb7pFGcI5nywzfeyvCamYg=="],
+
+    "wawoff2": ["wawoff2@2.0.1", "", { "dependencies": { "argparse": "^2.0.1" }, "bin": { "woff2_compress.js": "bin/woff2_compress.js", "woff2_decompress.js": "bin/woff2_decompress.js" } }, "sha512-r0CEmvpH63r4T15ebFqeOjGqU4+EgTx4I510NtK35EMciSdcTxCw3Byy3JnBonz7iyIFZ0AbVo0bbFpEVuhCYA=="],
+  }
+}

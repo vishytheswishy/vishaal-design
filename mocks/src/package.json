@@ -1,0 +1,16 @@
+{
+  "name": "vishaal-mocks",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun build.ts"
+  },
+  "dependencies": {
+    "@fontsource/departure-mono": "^6.0.1",
+    "@fontsource/pixelify-sans": "^6.0.0",
+    "geist": "^1.10.0",
+    "opentype.js": "^2.0.2",
+    "three": "^0.188.0",
+    "wawoff2": "^2.0.1"
+  }
+}

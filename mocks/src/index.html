@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vishaal Yalamanchali</title>
+<style>
+/*FONTS*/
+:root{--ink:#2a2233;--paper:#fffdf6;--orange:#ff9e5e;--green:#8ccb7a}
+*{box-sizing:border-box}
+html{overscroll-behavior-x:none;background:#cdebc0;color:var(--ink);font-family:"Geist Pixel",monospace}
+body{margin:0}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+canvas{touch-action:pan-y pinch-zoom}
+canvas.hot{cursor:pointer}
+.sr>*{position:fixed;left:0;top:0;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}
+.sr>:focus-within{width:auto;height:auto;overflow:visible;clip-path:none;font-size:0}
+.sr a:focus{position:fixed;left:18px;top:18px;z-index:3;font-size:16px;padding:10px 12px;background:var(--paper);color:var(--ink)}
+#track{position:relative;width:1px;pointer-events:none}
+/* label-maker tape */
+nav,.dial{position:fixed;z-index:2;bottom:max(18px,env(safe-area-inset-bottom));font-size:12px;line-height:1}
+nav{left:18px;max-width:calc(100vw - 36px);display:flex;overflow-x:auto;scrollbar-width:none}
+nav::-webkit-scrollbar{display:none}
+nav a{flex:none;background:var(--orange);color:var(--ink);text-decoration:none;padding:9px 11px 8px;min-height:28px}
+nav a:hover{background:#ffd0a8}
+nav a[aria-current]{background:var(--ink);color:var(--paper)}
+.dial{right:18px;display:flex;border:0;margin:0;padding:0}
+.dial button{font:inherit;border:0;background:var(--green);color:var(--ink);padding:9px 11px 8px;min-height:28px;cursor:pointer}
+.dial button:hover{background:#cdebc0}
+.dial button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+:focus-visible{outline:3px solid #4e79c7;outline-offset:2px}
+@media(max-width:760px){.dial{bottom:auto;top:14px;right:14px}nav{left:0;max-width:100vw;padding:0 14px}nav a{padding:13px 12px 12px}.dial button{padding:12px 11px 11px}}
+</style>
+</head>
+<body>
+<canvas id="c" aria-hidden="true"></canvas>
+<nav aria-label="Sections" id="nav"></nav>
+<div class="dial" role="group" aria-label="Pixel size (mock control)"><button data-g="1">2px</button><button data-g="2">3px</button><button data-g="3">5px</button></div>
+<main class="sr">
+<h1>Vishaal Yalamanchali</h1><p>I'm Sai Vishaal Yalamanchali Chowdary. I build AI things and I live in SF.</p>
+<h2>The long way</h2><p>Majors: biology (pre-med), aerospace engineering, bioinformatics, then computer science. Dropped out more than once, lived out of my car, worked at McDonald's, waiter at Mori Kitchen, got some photos published. It's been really weird since 2017.</p>
+<h2>Work</h2><ul><li>Now: Darkmatter, AI infrastructure</li><li>01/25 Pedestal: founding engineer, hire no. 1, then head of product, now advisor. Helped close Maersk, Wayfair and every current customer. 7-figure ARR within the year. <a href="https://www.linkedin.com/posts/henrycipolla_we-raised-a-47m-seed-round-to-surface-the-activity-7528542449514950656-XRpx">Pedestal launch post on LinkedIn</a></li><li>11/24 Eclipse VC, engineer in residence</li><li>04/24 Medeloop AI, ML engineer, clinical research</li><li>12/23 AWS, AI/ML solutions architect, startups</li><li>06/22 AWS, solutions architect</li><li>06/21 AWS, intern</li><li>01/21 Egnyte, software intern</li><li>Startups advised: 800+</li></ul>
+<h2>Things I made</h2><p>Magikarp: a 7B code model, trained with reinforcement learning to get AWS commands right. <a href="https://huggingface.co/VishaalY/magikarp-7b">Magikarp model</a> <a href="https://huggingface.co/datasets/VishaalY/synthetic-code-generations">Magikarp dataset</a></p><p>Nuvo: ask Anthony Bourdain where to eat near you. Won the MongoDB SF AI Hackathon. <a href="https://devpost.com/software/nuvo">Nuvo on Devpost</a></p><p>Salesparty: cut account research for AWS sellers from 1.5 hours to 20 minutes a week.</p><p>Identify: identity checks as a managed service. A concept. <a href="https://www.figma.com/proto/WUcw1lDudEu3gYgUt6tXT0/Identify-Workflow?node-id=593-779&amp;starting-point-node-id=593%3A779">Identify prototype</a></p>
+<h2>Papers I like</h2><p><a href="https://cdn.openai.com/dota-2.pdf">Dota 2 with Large Scale Deep RL</a> <a href="https://arxiv.org/abs/2203.15556">Training Compute-Optimal LLMs</a> <a href="https://arxiv.org/abs/2209.10652">Toy Models of Superposition</a></p>
+<h2>Things I wrote</h2><p><a href="https://aws.amazon.com/blogs/machine-learning/fine-tune-code-llama-on-amazon-sagemaker-jumpstart/">Fine-tune Code Llama on SageMaker JumpStart</a> <a href="https://medium.com/@vishaaly/how-to-deploy-llava-models-to-sagemaker-endpoints-25a94a58f98c">How to deploy LLaVA models to SageMaker endpoints</a></p>
+<h2>Off hours</h2><p><a href="https://open.spotify.com/user/22r7genjh464siu4g3v2ndcbq">I DJ. The mixes are here.</a> I take photos. I have a cat named Charlie. Once top 10k in Valorant. <a href="https://soundcloud.com/slipknotisnothere/low-fidelity-dorm-music">Made a (terrible) lofi album.</a> <a href="https://www.youtube.com/watch?v=qdlE5HsdI98">Got featured on lofi covers.</a></p>
+<h2>Say hi</h2><p><a href="mailto:vishaal.yalaman@gmail.com">vishaal.yalaman@gmail.com</a> Happy to chat about anything. <a href="https://github.com/vishytheswishy">GitHub</a> <a href="https://huggingface.co/VishaalY">Hugging Face</a> <a href="https://www.linkedin.com/in/vishaaly/">LinkedIn</a> <a href="https://www.instagram.com/largefreakingsofa/">Instagram</a></p>
+<h2>Mixes</h2><ul><li><a href="https://open.spotify.com/playlist/0dG6GLxi44Im2Rub2DDuBZ">mass appeal</a></li><li><a href="https://open.spotify.com/playlist/5BMonhxn7WBFmioG31MiXt">i have incurable adhd</a></li><li><a href="https://open.spotify.com/playlist/74NYQHK17HOhBXc8AEPdZ6">club set</a></li><li><a href="https://open.spotify.com/playlist/1kgH1zdif3MLQ9AUbhompg">edm is cool i guess</a></li><li><a href="https://open.spotify.com/playlist/3sYfuMoaU8ViauMoXIjIDj">play this in order</a></li><li><a href="https://open.spotify.com/playlist/0plIqoV22uco8MKe1bJYxQ">fall 25</a></li><li><a href="https://open.spotify.com/playlist/6sulwRgcf1xQ12e7QRODti">winter 24</a></li><li><a href="https://open.spotify.com/playlist/2d8PaTxXqL0TBYsRyVLy55">summer 24</a></li><li><a href="https://open.spotify.com/playlist/289DDTTAHDw6GJlWKLRfpM">leg day</a></li><li><a href="https://open.spotify.com/playlist/6gPOzay6Hk7nvjbMH2jTV3">carbs</a></li><li><a href="https://open.spotify.com/user/22r7genjh464siu4g3v2ndcbq">Everything on Spotify</a></li></ul>
+</main>
+<div id="track"></div>
+<script>/*JS*/</script>
+</body>
+</html>
