@@ -1,6 +1,6 @@
-"""Models the fridge, the sofa and the room around them, with baked ambient occlusion, into room.bin.
-Run: blender -b --factory-startup -P room.py
-Units match main.js (x right, y up, z towards the viewer). The fridge door face is z = 0.
+"""Models the fridge, the sofa and the room around them, with baked ambient occlusion, into scene/room.bin.
+Run: blender -b --factory-startup -P scripts/room.py
+Units match scene/fridge.ts (x right, y up, z towards the viewer). The fridge door face is z = 0.
 Scale: 1 unit is about 9.2 cm, taken from a 92 cm wide, 1.7 m tall fridge. Everything else is sized from that."""
 import bpy, bmesh, math, random, os, json, zlib
 import numpy as np
@@ -343,4 +343,4 @@ for m, (v, nn, uv, ao, t, k) in groups.items():
     head[m] = dict(n=k, i=int(t.size), wide=bool(k > 65535), lo=lo.tolist(), hi=hi.tolist(), ul=ul.tolist(), uh=uh.tolist(), p=push(p4), nm=push(n4), uv=push(q(uv, ul, uh)) if np.ptp(uv) else -1, ao=push(np.round(np.clip(ao, 0, 1) * 255).astype('u1')), ix=push(t.ravel().astype('u4' if k > 65535 else 'u2')))
     print(m, k, t.shape[0], 'ao', round(float(ao.min()), 2), round(float(ao.mean()), 2))
 h = json.dumps(head).encode(); h += b' ' * (-len(h) % 4); raw = len(h).to_bytes(4, 'little') + h + blob
-open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'room.bin'), 'wb').write(zlib.compress(raw, 9)); print('room.bin', len(raw), len(zlib.compress(raw, 9)))
+open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'scene', 'room.bin'), 'wb').write(zlib.compress(raw, 9)); print('room.bin', len(raw), len(zlib.compress(raw, 9)))

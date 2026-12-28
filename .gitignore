@@ -1,3 +1,7 @@
 node_modules
-*.gen.js
-letters.json
+.next
+next-env.d.ts
+*.tsbuildinfo
+.vercel
+.env*
+.DS_Store
