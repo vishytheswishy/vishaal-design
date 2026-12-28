@@ -7,7 +7,7 @@ export const SITE = {
   url: "https://vishaal.design",
   name: "vishaal yalamanchali",
   description:
-    "welcome to my design portfolio, currently i live in sf and am a member of technical staff at darkmatter",
+    "hi! welcome to my design portfolio, currently i live in sf and am a member of technical staff at darkmatter",
 };
 
 export const EMAIL = "vishaal.yalaman@gmail.com";
