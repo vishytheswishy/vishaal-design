@@ -294,8 +294,8 @@ export async function openFridge({ canvas, track, signal, onChapter }: Options):
       ),
     );
     hero(models.sticker(jsit, 1.42, detail), 0.12, 0, 8, [0.35, 1.49], [0.1, 1.66, 0.86]);
-    hero(card(papers.hello(), "#ffe998"), 0.02, -2, 7, [0.05, -1.13], [-0.05, -1.56]);
-    hero(dome("#ff8a4d"), 0.06, 0, 9, [0.94, -0.68], [0.84, -1.1]);
+    hero(card(papers.hello(), "#ffe998"), 0.02, -2, 7, [0.05, -1.07], [-0.05, -1.6]);
+    hero(dome("#ff8a4d"), 0.06, 0, 9, [0.94, -0.74], [0.84, -1.25]);
     hero(print(booth, 1.45), 0.02, 6, 9, [-2.1, -1.1], [-0.8, -2.66, 0.8]);
     hero(dome("#6fc064"), 0.11, 0, 9, [-2.17, -0.42], [-0.83, -2.13]);
     hero(print(chair, 1.36), 0.03, -5, 10, [2.15, -1.14], [0.85, -2.72, 0.82]);

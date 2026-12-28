@@ -15,11 +15,6 @@ export const SPOTIFY = "https://open.spotify.com/user/22r7genjh464siu4g3v2ndcbq"
 export const LINKEDIN = "https://www.linkedin.com/in/vishaaly/";
 export const INSTAGRAM = "https://www.instagram.com/largefreakingsofa/";
 
-export const INTRO = {
-  title: "vishaal yalamanchali",
-  body: SITE.description,
-};
-
 export const PATH = {
   title: "four majors",
   dropped: ["biology (pre-med)", "aerospace engineering", "bioinformatics"],

@@ -6,7 +6,6 @@ import {
   CONTACT_NOTE,
   ELSEWHERE,
   EMAIL,
-  INTRO,
   type IconName,
   type Job,
   LINKEDIN,
@@ -17,6 +16,7 @@ import {
   PATH,
   PROJECTS,
   READING,
+  SITE,
   SPOTIFY,
   STARTUPS_ADVISED,
   WORK,
@@ -238,9 +238,8 @@ function sheet(w: number, h: number, tint: string, draw: (pen: Pen) => void): Sh
 
 /* ---------- the cards ---------- */
 export const hello = () =>
-  sheet(196, 105, "#ffd95e", (pen) => {
-    pen.text(INTRO.title, 11, 31, 17, { big: true, color: RED });
-    pen.wrap(INTRO.body, 11, 48, 176, 14, 11.4);
+  sheet(196, 82, "#ffd95e", (pen) => {
+    pen.wrap(SITE.description, 11, 25, 176, 14, 11.4);
   });
 
 export const path = () =>
