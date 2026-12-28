@@ -26,6 +26,7 @@ for (const [f, w, p] of fonts)
 let img = "";
 for (const f of [..."chair art booth lake torii window basket mirror lean tacos koi katsu library bench stacks glass flame cat starlink dock charlie city ben".split(" ").map(n => n + ".jpg"), "jsit.png", "rumor.png", "charliecut.png"])
   img += `export const ${f.split(".")[0]} = "data:image/${f.endsWith("png") ? "png" : "jpeg"};base64,${await b64("img/" + f)}";\n`;
+for (const f of "darkmatter pedestal eclipse medeloop aws egnyte".split(" ")) img += `export const logo_${f} = "data:image/png;base64,${await b64(`logo/${f}.png`)}";\n`;
 img += `export const room = "${await b64("room.bin")}";\n`; // made by room.py
 await Bun.write("images.gen.js", img);
 

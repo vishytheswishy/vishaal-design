@@ -112,8 +112,35 @@ const dome = (h, r = .115) => { const g = new THREE.Group(); const s = add(new T
 function clip(h) { const g = new THREE.Group(), m = std(h, { roughness: .2, clearcoat: 1 }); const b = add(new THREE.Mesh(new RoundedBoxGeometry(1, .26, .16, 5, .07), m), g); const s = new THREE.Shape(); s.moveTo(-.36, 0); s.quadraticCurveTo(-.3, .42, 0, .42); s.quadraticCurveTo(.3, .42, .36, 0); const t = add(new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: .05, bevelSize: .03, bevelThickness: .03, bevelSegments: 4 }), m), g); t.position.set(0, .1, .03); t.rotation.x = .25; b.position.z = .06; return g; }
 function sofa() { const g = new THREE.Group(), m = std("#ff9450", { roughness: .35, clearcoat: .6 }); const bx = (w, h, d, x, y, z, r = .07) => { const b = add(new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 6, r), m), g); b.position.set(x, y, z); };
   bx(1.5, .26, .2, 0, -.17, .1); for (const i of [-1, 0, 1]) { bx(.4, .34, .14, i * .41, .14, .08); bx(.4, .16, .26, i * .41, -.06, .16, .06); } for (const s of [-1, 1]) bx(.2, .42, .28, s * .72, -.08, .13, .08); return g; }
-function fish() { const g = new THREE.Group(), o = std("#ff8a4d", { roughness: .3, clearcoat: .8 }), y = std("#ffe07a", { roughness: .3, clearcoat: .8 }); const b = (m, sx, sy, sz, x, yy, z, r = 0) => { const e = add(new THREE.Mesh(new THREE.SphereGeometry(1, 36, 24), m), g); e.scale.set(sx, sy, sz); e.position.set(x, yy, z); e.rotation.z = r; };
-  b(y, .2, .1, .05, .45, .1, .06, .7); b(y, .2, .1, .05, .45, -.1, .06, -.7); b(y, .2, .12, .04, 0, .24, .06, .2); b(o, .38, .25, .13, 0, 0, .08); b(y, .11, .06, .04, .06, -.08, .21, -.4); b(std("#fff"), .075, .075, .05, -.2, .07, .17); b(std("#2a2233", { roughness: .1 }), .04, .04, .03, -.21, .07, .21); b(std("#ffb3c1"), .04, .03, .04, -.37, -.03, .1); return g; }
+// A calico koi seen from above: a swept body with painted patches, and pleated fins.
+function koi() {
+  const g = new THREE.Group(), C = h => col(h), cream = C("#fff6e2"), orange = C("#ff8a45"), deep = C("#ef6a2c"), ink = C("#3d3350"), pink = C("#ffc2b0");
+  const mesh = (pos, colr, idx) => { const b = new THREE.BufferGeometry(); b.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); b.setAttribute("color", new THREE.Float32BufferAttribute(colr, 3)); b.setIndex(idx); b.computeVertexNormals(); return add(new THREE.Mesh(b, std("#fff", { vertexColors: true, roughness: .32, clearcoat: .7, clearcoatRoughness: .2, side: THREE.DoubleSide })), g); };
+  const spine = t => [-.6 + t * .98, .085 * Math.sin(t * 5.4 - .5)], dir = t => { const [a, b] = spine(t - .01), [c, d] = spine(t + .01), l = Math.hypot(c - a, d - b); return [(c - a) / l, (d - b) / l]; };
+  const girth = t => .172 * Math.sqrt(Math.min(1, t / .16) * (2 - Math.min(1, t / .16))) * (1 - .8 * Math.max(0, (t - .3) / .7) ** 1.35);
+  // patches: centre along the body, centre across it, half length, half width
+  const PATCH = [[.1, .1, .1, .75], [.36, -.35, .12, .62], [.42, .3, .07, .5], [.66, .35, .11, .75], [.9, -.1, .07, 1]], SPOT = [[.25, .62, .035, .26], [.5, -.62, .04, .28], [.55, .12, .028, .2], [.79, -.4, .03, .3]];
+  const hit = (list, t, u) => list.some(([a, b, c, d]) => ((t - a) / c) ** 2 + ((u - b) / d) ** 2 < 1 + .22 * Math.sin(t * 60 + u * 7));
+  const N = 110, M = 40, P3 = [], K3 = [], I = [];
+  for (let i = 0; i <= N; i++) for (let j = 0; j <= M; j++) {
+    const t = i / N, q = j / M * Math.PI * 2, r = girth(t), [x, y] = spine(t), [dx, dy] = dir(t), u = Math.cos(q), v = Math.sin(q); P3.push(x - dy * u * r, y + dx * u * r, .13 + v * r * .82);
+    const c = (hit(SPOT, t, u) ? ink : hit(PATCH, t, u) ? orange : cream).clone(); if (t > .2 && Math.abs(Math.sin(t * 62 + u * 5) * Math.sin(t * 62 - u * 5)) < .1) c.multiplyScalar(.86); if (t > .185 && t < .2 && Math.abs(u) > .3) c.multiplyScalar(.72); K3.push(c.r, c.g, c.b);
+    if (i < N && j < M) { const a = i * (M + 1) + j; I.push(a, a + 1, a + M + 1, a + 1, a + M + 2, a + M + 1); }
+  }
+  mesh(P3, K3, I);
+  // a fan of soft rays from `t` on the body: side, length, first and last angle, colour at the root
+  const fin = (t, side, len, a0, a1, rays, root, z = .09, lift = .05) => {
+    const p = [], k = [], ix = [], A = rays * 6, B = 14, [x, y] = spine(t), [dx, dy] = dir(t), r = girth(t) * .72 * side, ox = x - dy * r, oy = y + dx * r, base = Math.atan2(dy, dx);
+    for (let i = 0; i <= A; i++) for (let j = 0; j <= B; j++) { const s = i / A, d = j / B, w = Math.cos(s * rays * Math.PI * 2), a = base + side * (a0 + (a1 - a0) * s + .16 * d * d), l = len * (.72 + .28 * Math.sin(Math.PI * (s * .8 + .12))) * (1 + .035 * w); p.push(ox + Math.cos(a) * l * d, oy + Math.sin(a) * l * d, z + lift * Math.sin(d * 2.4) + .014 * w * d); const c = root.clone().lerp(cream, Math.min(1, d * 1.15)); if (w < -.35 && d > .2) c.lerp(pink, .8); k.push(c.r, c.g, c.b); if (i < A && j < B) { const q = i * (B + 1) + j; ix.push(q, q + 1, q + B + 1, q + 1, q + B + 2, q + B + 1); } }
+    mesh(p, k, ix);
+  };
+  for (const s of [1, -1]) { fin(.27, s, .34, .35, 1.5, 7, orange); fin(.6, s, .2, .25, 1.1, 5, orange); }
+  fin(.985, 1, .44, -.12, .62, 6, deep, .1, .06); fin(.985, -1, .36, -.12, .7, 6, deep, .12, .04);
+  { const p = [], k = [], ix = []; for (let i = 0; i <= 30; i++) { const t = .34 + i / 30 * .36, [x, y] = spine(t), [dx, dy] = dir(t), h = .085 * Math.sin(Math.PI * (i / 30) ** .7), top = .13 + girth(t) * .8; for (const [e, zz, c] of [[0, -.01, orange], [h, .05, pink]]) { p.push(x - dy * e + dx * e * .5, y + dx * e + dy * e * .5, top + zz); k.push(c.r, c.g, c.b); } if (i < 30) { const q = i * 2; ix.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); } } mesh(p, k, ix); }
+  const ball = (h, r, x, y, z) => { const e = add(new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), std(h, { roughness: .15 })), g); e.position.set(x, y, z); };
+  for (const s of [1, -1]) { const t = .1, [x, y] = spine(t), [dx, dy] = dir(t), r = girth(t) * .8 * s; ball("#fffdf6", .036, x - dy * r, y + dx * r, .2); ball("#2a2233", .026, x - dy * r - .008, y + dx * r + .008 * s, .225); }
+  return g;
+}
 // Charlie as a pixel magnet, one block per pixel
 const CAT = ["KK.......KK", "KPK.....KPK", "KPKKKKKKKPK", "KKKKKWKKKKK", "KKYKKWKKYKK", "KKYKWWWKYKK", "KKKWWPWWKKK", ".KWWWKWWWK.", "..WWWWWWW.."];
 function kitty(size = .5) {
@@ -134,13 +161,13 @@ function sticker(img, h, cell = .034) {
 }
 
 /* ---------- shots: camera framings, in fridge units ---------- */
-const CH = [["Start", "Vishaal Yalamanchali"], ["Long way", "The long way"], ["Work", "Work"], ["Made", "Things I made"], ["Read", "Reading and writing"], ["Off hours", "Off hours"], ["Say hi", "Say hi"], ["Room", "The room"], ["Mixes", "Mixes"]];
+const CH = [["Start", "Vishaal Yalamanchali"], ["Background", "Four majors"], ["Work", "Work"], ["Projects", "Projects"], ["Reading", "Reading and writing"], ["Outside work", "Outside work"], ["Contact", "Contact"], ["Room", "The room"], ["Mixes", "Mixes"]];
 const C = [[0, .1], [-2.35, -4.35], [2.05, -5.0], [-2.3, -7.75], [2.05, -8.5], [-2.35, -11.1], [1.75, -12.0], [0, -5], [69.7, -3.9]];
 // each: chapter, desktop rect [dx,dy,w,h], phone rect(s), yaw, roll
 const S = [
   { ch: 0, d: [0, .1, 7.3, 4.65], m: [[0, -1.25, 3.7, 6]], yaw: .1, roll: -.02 },
   { ch: 1, d: [0, 0, 4.2, 2.7], m: [[-.85, 0, 2.05, 3], [1.14, -.02, 1.72, 2.6]], yaw: -.16, roll: .035 },
-  { ch: 2, d: [.06, .04, 4.3, 2.95], m: [[.86, .1, 2.15, 3.2], [-1.12, -.02, 1.44, 2.9]], yaw: .15, roll: -.03 },
+  { ch: 2, d: [.06, .04, 4.3, 2.95], m: [[.86, .1, 2.15, 3.2], [-1.2, -.02, 1.6, 2.9]], yaw: .15, roll: -.03 },
   { ch: 3, d: [0, -.02, 4.2, 2.8], m: [[-.85, 0, 2.05, 3], [1.14, 0, 1.72, 2.8]], yaw: -.13, roll: -.03 },
   { ch: 4, d: [0, 0, 4.0, 2.65], m: [[.75, 0, 2.05, 3], [-1.03, 0, 1.75, 2.9]], yaw: .16, roll: .03 },
   { ch: 5, d: [0, 0, 4.1, 2.75], m: [[-.85, 0, 2.05, 3], [1.06, 0, 1.7, 2.9]], yaw: -.15, roll: .025 },
@@ -192,7 +219,7 @@ function tick(now) {
   for (const d of drops) { const on = at || (d.shot === 0 ? now - bootT > 250 + d.order * 90 : cp[d.shot] >= d.order); if (on !== d.on) { d.on = on; } const goal = d.on ? 1 : 0; if (d.t !== goal) { d.t = still || at ? goal : THREE.MathUtils.clamp(d.t + (goal ? dt / .2 : -dt / .13), 0, 1); dirty = true; }
     const px = d.o.userData.px; if (px) { if (d.t >= 1 && d.sharp < 1) { d.sharp = still || at ? 1 : Math.min(1, d.sharp + dt / .42); dirty = true; } if (d.t < 1) d.sharp = 0; px.value = d.sharp >= 1 ? 0 : [10, 18, 34, 64][Math.floor(d.sharp * 4)]; }
     const e = 1 - (1 - d.t) ** 3, w = Math.sin(d.t * Math.PI) * (1 - d.t); d.o.visible = d.t > .02; d.o.position.z = d.z + (1 - e) * 1.5; d.o.rotation.z = d.rot + (1 - e) * d.dir * .9; d.o.rotation.x = -(1 - e) * .7 + w * .2; }
-  const n = at ? 6 : THREE.MathUtils.clamp(Math.floor((cp[6] - counts[6] + .6) * 2.2), 0, 6); if (n !== boardN) { boardN = n; const b = P.board(n); boardMesh.material.map.image = b.canvas; boardMesh.material.map.needsUpdate = true; boardMesh.userData.hot = b.hot; dirty = true; }
+  const n = at ? 7 : THREE.MathUtils.clamp(Math.floor((cp[6] - counts[6] + .6) * 2.6), 0, 7); if (n !== boardN) { boardN = n; const b = P.board(n); boardMesh.material.map.image = b.canvas; boardMesh.material.map.needsUpdate = true; boardMesh.userData.hot = b.hot; dirty = true; }
   if (!cur || snap || still) { cur = t; snap = false; dirty = true; } else { const k = 1 - Math.exp(-dt * 11); let mv = 0; for (const q of ["x", "y", "d", "yaw", "roll", "lift"]) { const v = (t[q] - cur[q]) * k; cur[q] += v; mv += Math.abs(v); } if (mv > 1e-5) dirty = true; }
   const ch = shots[t.i].ch; if (nav.dataset.ch !== "" + ch) { nav.dataset.ch = ch;[...nav.children].forEach((a, i) => i === ch ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current")); const a = nav.children[ch]; nav.scrollTo({ left: a.offsetLeft - 40, behavior: still ? "auto" : "smooth" }); }
   if (!dirty) return; dirty = false;
@@ -224,12 +251,12 @@ async function main() {
   place(paper(P.path(), "#fffdf6"), ...at(1, 1.12, 0), .02, 2, 1, 0); place(dome("#ffd149"), ...at(1, 1.78, 1.02), .06, 0, 1, 0);
   place(print(im.torii, 1.8), ...at(1, -1.5, .3), .02, -9, 1, 1); place(print(im.window, 1.75), ...at(1, -.5, .22), .07, 9, 1, 2); place(print(im.basket, 1.7), ...at(1, -1.42, -.38), .13, 7, 1, 3); place(print(im.lake, 1.8), ...at(1, -.78, -.12), .2, -3, 1, 4); place(clip("#ff8a4d"), ...at(1, -.76, .78), .24, -3, 1, 1); L(1, 5);
   // Work: the receipt, a note about Pedestal, and what the job looks like now
-  place(paper(P.receipt(), "#fffdf6", { curl: .2 }), ...at(2, -1.12, -.02), .02, -1.5, 2, 0); place(dome("#ff9fb3"), ...at(2, -1.6, 1.12), .06, 0, 2, 0);
+  place(paper(P.receipt(Object.fromEntries(Object.entries(im).filter(([k]) => k.startsWith("logo_")).map(([k, v]) => [k.slice(5), v]))), "#fffdf6", { curl: .2 }), ...at(2, -1.2, -.02), .02, -1.5, 2, 0, .92); place(dome("#ff9fb3"), ...at(2, -1.72, 1.06), .06, 0, 2, 0);
   place(print(im.mirror, 1.7), ...at(2, .4, -.18), .04, 8, 2, 1); place(print(im.lean, 1.7), ...at(2, 1.42, -.2), .07, -8, 2, 2); place(print(im.dock, 1.72), ...at(2, .42, -.55), .13, -5, 2, 3); place(print(im.starlink, 1.8), ...at(2, 1.22, -.5), .2, 3, 2, 4); place(dome("#6fc064", .15), ...at(2, 1.22, .28), .25, 0, 2, 4);
   place(paper(P.pedestal(), "#ffe998", { curl: .1 }), ...at(2, .86, .84), .26, 1.5, 2, 1); place(dome("#ff8a4d"), ...at(2, 1.5, 1.17), .3, 0, 2, 1); L(2, 5);
   // Made: koi for Magikarp, dinner for Nuvo
   place(paper(P.menu(), "#fffdf6", { rough: .6 }), ...at(3, 1.12, -.02), .02, -2, 3, 0); place(dome("#7fb8f0"), ...at(3, 1.8, 1.08), .06, 0, 3, 0);
-  place(print(im.tacos, 1.65), ...at(3, -1.42, .2), .02, -10, 3, 1); place(print(im.katsu, 1.7), ...at(3, -.54, .24), .07, 9, 3, 2); place(print(im.koi, 1.75), ...at(3, -.85, -.2), .13, -3, 3, 3); place(fish(), ...at(3, -.82, .74), .2, -8, 3, 1); L(3, 4);
+  place(print(im.tacos, 1.65), ...at(3, -1.42, .2), .02, -10, 3, 1); place(print(im.katsu, 1.7), ...at(3, -.54, .24), .07, 9, 3, 2); place(print(im.koi, 1.75), ...at(3, -.85, -.2), .13, -3, 3, 3); place(koi(), ...at(3, -.86, .68), .2, -4, 3, 1, .98); L(3, 4);
   // Read
   place(paper(P.reads(), "#ffe998"), ...at(4, -1.04, .6), .02, -2.5, 4, 0); place(paper(P.writes(), "#fffdf6"), ...at(4, -1.06, -.58), .03, 2, 4, 1); place(dome("#ff8a4d"), ...at(4, -.38, 1.07), .05, 0, 4, 0); place(dome("#6fc064"), ...at(4, -.38, -.1), .06, 0, 4, 1);
   place(print(im.stacks, 1.8), ...at(4, 1.45, .2), .02, 10, 4, 1); place(print(im.bench, 1.75), ...at(4, .58, .22), .07, -9, 4, 2); place(print(im.library, 1.75), ...at(4, .95, -.18), .13, 3, 4, 3); place(sofa(), ...at(4, .92, .76), .18, 3, 4, 2, .8); L(4, 4);
@@ -240,7 +267,7 @@ async function main() {
   place(print(im.art, 1.5), -3.75, -13.4, .02, -4, 5, 5); place(kitty(), -3.75, -12.75, .11, 0, 5, 5);
   // spare magnets, only noticed from across the room
   for (const [k, x, y, r] of [["S", 3.9, -13.9, 14], ["I", .3, -6.8, 24], ["A", .9, -10.17, -12], ["H", 3.5, -2.95, 9], ["V", -1.5, -13.7, 12]]) place(letter(k, LC[(x * 7 + 40 | 0) % 7], .5), x, y, 0, r);
-  // Say hi
+  // Contact
   const bg = new THREE.Group(), fr = std("#fffdf6", { roughness: .3, clearcoat: .6 }), bx = (w, h, x, y) => { const m = add(new THREE.Mesh(new RoundedBoxGeometry(w, h, .14, 5, .06), fr), bg); m.position.set(x, y, .07); };
   bx(2.95, .13, 0, .9); bx(2.95, .13, 0, -.9); bx(.13, 1.9, -1.42, 0); bx(.13, 1.9, 1.42, 0); const b = paper(P.board(0), "#f7f6f2", { curl: 0, rough: .2 }); b.position.z = .03; bg.add(b); boardMesh = inks.at(-1);
   ["#4e79c7", "#7cc46a", "#ff8a4d"].forEach((h, i) => { const pen = add(new THREE.Mesh(new THREE.CapsuleGeometry(.055, .62, 6, 20), std("#fffdf6", { roughness: .3 })), bg); pen.rotation.z = Math.PI / 2 + .02 * i; pen.position.set(-.95 + i * .6, -.79, .2); const cap = add(new THREE.Mesh(new THREE.CapsuleGeometry(.062, .2, 6, 20), std(h, { roughness: .2, clearcoat: 1 })), bg); cap.rotation.z = Math.PI / 2; cap.position.set(-.7 + i * .6, -.79, .2); });
