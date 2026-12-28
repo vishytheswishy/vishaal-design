@@ -1,7 +1,8 @@
 // The fridge, the furniture and the room around them. scripts/room.py models them in Blender, with baked ambient
-// occlusion, and packs them into room.bin. This file gives them colour.
+// occlusion, and packs them into fridge.bin and room.bin. This file gives them colour.
 import * as THREE from "three";
 import { random, solid } from "./materials";
+import { fetchPacked } from "./packed";
 import { newCanvas } from "./papers";
 
 export const FLOOR = -15.3; // the fridge door is at z = 0
@@ -166,8 +167,9 @@ const planar: Record<string, (x: number, y: number, z: number) => [number, numbe
 const anywhere = (x: number, y: number, z: number): [number, number] => [x / 9, (y + z) / 5];
 
 type Vec = [number, number, number];
-/** Where one part's data sits in room.bin, and the ranges its 16-bit numbers cover. Written by room.py. */
-type Part = {
+/** One piece of one material: where its data sits in the file, and the ranges its 16-bit numbers cover. */
+type Piece = {
+  look: string;
   n: number; // vertices
   i: number; // indices
   wide: boolean; // 32-bit indices
@@ -182,25 +184,25 @@ type Part = {
   ix: number;
 };
 
-export async function fetchRoom(signal: AbortSignal) {
-  const response = await fetch(new URL("./room.bin", import.meta.url), { signal });
-  if (!response.ok || !response.body) throw new Error(`room.bin: ${response.status}`);
-  return new Response(response.body.pipeThrough(new DecompressionStream("deflate"))).arrayBuffer();
-}
+/** All the first screen needs. */
+export const fetchFridge = (signal: AbortSignal) => fetchPacked(new URL("./fridge.bin", import.meta.url), signal);
+export const fetchRoom = (signal: AbortSignal) => fetchPacked(new URL("./room.bin", import.meta.url), signal);
 
-export function buildRoom(data: ArrayBuffer) {
-  const room = new THREE.Group();
+/** `build` turns a file into meshes, one at a time. `backdrop` is the plain wall and floor that are there from the start. */
+export function furnish() {
   const looks = surfaces();
-  const headerSize = new DataView(data).getUint32(0, true);
-  const parts = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, headerSize))) as Record<string, Part>;
-  const base = 4 + headerSize;
-  for (const [name, part] of Object.entries(parts)) {
-    const { material, corner } = looks[name];
-    const mesh = new THREE.Mesh(unpack(data, base, name, part, material, new THREE.Color(corner)), material);
-    material.vertexColors = true;
-    mesh.castShadow = !["floor", "wall", "shade"].includes(name);
-    mesh.receiveShadow = true;
-    room.add(mesh);
+  for (const { material } of Object.values(looks)) material.vertexColors = true;
+
+  function* build(data: ArrayBuffer) {
+    const headerSize = new DataView(data).getUint32(0, true);
+    const pieces = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, headerSize))) as Piece[];
+    for (const piece of pieces) {
+      const { material, corner } = looks[piece.look];
+      const mesh = new THREE.Mesh(unpack(data, 4 + headerSize, piece, material, new THREE.Color(corner)), material);
+      mesh.castShadow = !["floor", "wall", "shade"].includes(piece.look);
+      mesh.receiveShadow = true;
+      yield mesh;
+    }
   }
 
   // Plain wall and floor past the edge of the modelled room.
@@ -209,56 +211,56 @@ export function buildRoom(data: ArrayBuffer) {
     material.vertexColors = false;
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(400, height), material);
     mesh.receiveShadow = true;
-    room.add(mesh);
     return mesh;
   };
-  plain("wall", 200).position.set(0, 60, -8.66);
+  const wall = plain("wall", 200);
+  wall.position.set(0, 60, -8.66);
   const floor = plain("floor", 160);
   floor.position.set(0, FLOOR - 0.06, 60);
   floor.rotation.x = -Math.PI / 2;
   const { uv, position } = floor.geometry.attributes;
   for (let i = 0; i < 4; i++) uv.setXY(i, ...planar.floor(position.getX(i), 0, 60 - position.getY(i)));
-  return room;
+  return { build, backdrop: [wall, floor] };
 }
 
 function unpack(
   data: ArrayBuffer,
   base: number,
-  name: string,
-  part: Part,
+  piece: Piece,
   material: THREE.MeshPhysicalMaterial,
   corner: THREE.Color,
 ) {
-  const { n } = part;
-  const packed = new Uint16Array(data, base + part.p, n * 4);
-  const occlusion = new Uint8Array(data, base + part.ao, n);
+  const { n, look } = piece;
+  const packed = new Uint16Array(data, base + piece.p, n * 4);
+  const occlusion = new Uint8Array(data, base + piece.ao, n);
   const positions = new Float32Array(n * 3),
     colors = new Float32Array(n * 3),
     uvs = new Float32Array(n * 2);
   // Vertex colours multiply the material's colour, so divide it out, except where the colour comes from a texture.
   const tint = material.color;
-  const textured = name === "rug" || name === "oak";
+  const textured = look === "rug" || look === "oak";
   const deep = textured
     ? corner.toArray()
     : [corner.r / tint.r, corner.g / tint.g, corner.b / tint.b].map((v) => Math.min(1, v));
   for (let i = 0; i < n; i++) {
     const light = Math.min(1, (occlusion[i] / 255) * 1.3) ** 1.1;
     for (let k = 0; k < 3; k++) {
-      positions[i * 3 + k] = part.lo[k] + (packed[i * 4 + k] / 65535) * (part.hi[k] - part.lo[k]);
+      positions[i * 3 + k] = piece.lo[k] + (packed[i * 4 + k] / 65535) * (piece.hi[k] - piece.lo[k]);
       colors[i * 3 + k] = deep[k] + (1 - deep[k]) * light;
     }
   }
-  if (part.uv >= 0) {
-    const packedUv = new Uint16Array(data, base + part.uv, n * 2);
-    for (let i = 0; i < n * 2; i++) uvs[i] = part.ul[i % 2] + (packedUv[i] / 65535) * (part.uh[i % 2] - part.ul[i % 2]);
+  if (piece.uv >= 0) {
+    const packedUv = new Uint16Array(data, base + piece.uv, n * 2);
+    for (let i = 0; i < n * 2; i++)
+      uvs[i] = piece.ul[i % 2] + (packedUv[i] / 65535) * (piece.uh[i % 2] - piece.ul[i % 2]);
   } else {
-    const project = planar[name] ?? anywhere;
+    const project = planar[look] ?? anywhere;
     for (let i = 0; i < n; i++) uvs.set(project(positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]), i * 2);
   }
-  const normals = new Int8Array(data, base + part.nm, n * 4).filter((_, i) => i % 4 < 3);
-  const index = part.wide
-    ? new Uint32Array(data, base + part.ix, part.i)
-    : new Uint16Array(data, base + part.ix, part.i);
+  const normals = new Int8Array(data, base + piece.nm, n * 4).filter((_, i) => i % 4 < 3);
+  const index = piece.wide
+    ? new Uint32Array(data, base + piece.ix, piece.i)
+    : new Uint16Array(data, base + piece.ix, piece.i);
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
   geometry.setAttribute("normal", new THREE.BufferAttribute(normals, 3, true));

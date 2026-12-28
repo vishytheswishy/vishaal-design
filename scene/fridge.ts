@@ -7,17 +7,18 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { LOGOS, PHOTOS, type PhotoName } from "@/content/photos";
 import { type ChapterId, type Job, type LogoName, WORK } from "@/content/site";
-import { frag, lut } from "./dither";
+import { fetchTables, frag } from "./dither";
 import { CLEAR, random, solid, world } from "./materials";
 import * as models from "./models";
 import * as papers from "./papers";
-import { buildRoom, fetchRoom, FLOOR } from "./room";
-import { beatsAfter, beatsInto, CENTERS, planShots, type Shot } from "./shots";
+import { fetchFridge, fetchRoom, FLOOR, furnish } from "./room";
+import { beatsAfter, beatsInto, CENTERS, isDue, planShots, type Shot } from "./shots";
 
 /** The strip of the window under the nav, in CSS pixels. */
 const NAV = 64;
 const PIXEL = 2; // the size of a big pixel, in CSS pixels
 const PHONE_ASPECT = 0.85; // screens narrower than this get the phone framings
+const SMALL_SCREEN = 600; // the short side of anything smaller than a tablet, in CSS pixels
 
 export type FridgeScene = {
   go(chapter: ChapterId, behavior?: ScrollBehavior): void;
@@ -38,15 +39,38 @@ type Options = {
 type Swinging = { object: THREE.Object3D; z: number; rotation: number; shown: number; swing: number };
 type Drop = Swinging & { chapter: ChapterId; beat: number };
 type Spot = [x: number, y: number, scale?: number];
+type Hero = { object: THREE.Object3D; desktop: Spot; mobile: Spot };
+/** Something waiting to go up. `then` runs once it has. */
+type Waiting = { object: THREE.Object3D; then?: () => void };
 type Pose = Record<"x" | "y" | "distance" | "yaw" | "roll" | "lift", number>;
 const POSE_KEYS = ["x", "y", "distance", "yaw", "roll", "lift"] as const;
 
 /** Resolves once the first screen can be drawn. The rest of the fridge fills in behind it. */
 export async function openFridge({ canvas, track, signal, onChapter }: Options): Promise<FridgeScene> {
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const loading = new Map<string, Promise<papers.Picture>>();
+  const nextFrame = () => new Promise(requestAnimationFrame);
+
+  // Ask for what the first screen needs before doing anything slow.
+  const firstFiles = Promise.all([
+    fetchTables(signal),
+    fetchFridge(signal),
+    pictures("jsit", "booth", "chair"),
+    document.fonts.load('700 10px "Pixelify"'),
+    document.fonts.load('10px "Geist Pixel"'),
+  ]);
+
+  // Phones have small screens and little memory, so give them pictures and shadows to match.
+  const shortSide = Math.min(screen.width, screen.height);
+  const small = shortSide < SMALL_SCREEN;
+  const maxDensity = () => Math.min(devicePixelRatio || 1, 2);
+  /** The most pixels a world unit covers, when the camera is as close as it gets. */
+  const detail = small ? (shortSide * maxDensity()) / 1.6 : Infinity;
+  papers.printFor(detail);
 
   /* ---------- renderer, camera and light ---------- */
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
+  renderer.debug.checkShaderErrors = false; // asking makes the browser stop and wait for the compiler
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene();
@@ -59,22 +83,21 @@ export async function openFridge({ canvas, track, signal, onChapter }: Options):
 
   const sun = new THREE.DirectionalLight("#fff9f0", 1.75);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.radius = 5;
+  sun.shadow.mapSize.setScalar(small ? 1024 : 2048);
+  sun.shadow.radius = small ? 2.5 : 5;
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.01;
   const sky = new THREE.HemisphereLight("#fff8f0", "#ffe0c8", 0.95);
   for (const light of [sun, sky]) light.layers.enable(CLEAR);
   scene.add(sun, sun.target, sky);
 
-  const [low, high] = lut();
   const composite = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL1,
     uniforms: {
       scene: { value: null },
       ink: { value: null },
-      la: { value: low },
-      lb: { value: high },
+      la: { value: null },
+      lb: { value: null },
       cell: world.uCell,
     },
     vertexShader: "varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}",
@@ -83,7 +106,7 @@ export async function openFridge({ canvas, track, signal, onChapter }: Options):
   });
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), composite);
   quad.frustumCulled = false;
-  const screen = new THREE.Scene().add(quad);
+  const flat = new THREE.Scene().add(quad); // the finished frame
   const screenCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
   /* ---------- size ---------- */
@@ -100,7 +123,7 @@ export async function openFridge({ canvas, track, signal, onChapter }: Options):
   let jump = true; // skip the easing, once
 
   function resize() {
-    const newDensity = Math.min(devicePixelRatio || 1, 2);
+    const newDensity = maxDensity();
     if (canvas.clientWidth === width && canvas.clientHeight === height && newDensity === density) return;
     const scroll = height ? scrollY / height : 0;
     const chapter = current;
@@ -126,7 +149,7 @@ export async function openFridge({ canvas, track, signal, onChapter }: Options):
       depthTexture: new THREE.DepthTexture(columns, rows, THREE.FloatType),
     });
     clearTarget?.dispose();
-    clearTarget = new THREE.WebGLRenderTarget(w, h, { samples: 4, type: THREE.HalfFloatType });
+    clearTarget = new THREE.WebGLRenderTarget(w, h, { samples: 4, colorSpace: THREE.SRGBColorSpace });
     composite.uniforms.scene.value = pixelTarget.texture;
     composite.uniforms.ink.value = clearTarget.texture;
     world.uDepth.value = pixelTarget.depthTexture;
@@ -135,12 +158,7 @@ export async function openFridge({ canvas, track, signal, onChapter }: Options):
     phone = width / height < PHONE_ASPECT;
     shots = planShots(phone);
     track.style.height = (shots.at(-1)!.end + 1) * height + "px";
-    for (const { object, desktop, mobile } of heroes) {
-      const [x, y, scale = 1] = phone ? mobile : desktop;
-      object.position.x = x;
-      object.position.y = y;
-      object.scale.setScalar(scale);
-    }
+    for (const hero of heroes) place(hero);
     if (wasPhone !== phone) printReceipt();
     if (chapter && wasPhone !== phone) go(chapter, "instant");
     else if (chapter) scrollTo({ top: scroll * height, behavior: "instant" });
@@ -149,18 +167,43 @@ export async function openFridge({ canvas, track, signal, onChapter }: Options):
 
   /* ---------- putting things up ---------- */
   const drops: Drop[] = [];
-  const heroes: { object: THREE.Object3D; desktop: Spot; mobile: Spot }[] = []; // the first screen has a phone layout
+  const heroes: Hero[] = []; // the first screen has a phone layout
+  function place({ object, desktop, mobile }: Hero) {
+    const [x, y, scale = 1] = phone ? mobile : desktop;
+    object.position.x = x;
+    object.position.y = y;
+    object.scale.setScalar(scale);
+  }
   const touchable: THREE.Object3D[] = []; // can be clicked, or can cover something that can
 
-  function stick(object: THREE.Object3D, x: number, y: number, z: number, degrees = 0) {
+  // The first time a shader or a picture is used, the browser stops until it's ready, long enough to feel while
+  // scrolling. So nothing goes up until that's been done out of sight.
+  const waiting: Waiting[] = [];
+  async function prepare(object: THREE.Object3D) {
+    renderer.setRenderTarget(pixelTarget!); // shaders depend on where they draw
+    const compiled = renderer.compileAsync(object, camera, scene);
+    renderer.setRenderTarget(null);
+    await compiled;
+  }
+  function upload(object: THREE.Object3D) {
+    object.traverse((mesh) => {
+      const map = mesh instanceof THREE.Mesh && (mesh.material as THREE.MeshBasicMaterial).map;
+      if (map) renderer.initTexture(map);
+    });
+  }
+  function putUp({ object, then }: Waiting) {
+    scene.add(object);
+    touchable.push(object);
+    then?.();
+    dirty = true;
+  }
+
+  function stick(object: THREE.Object3D, x: number, y: number, z: number, degrees = 0, then?: () => void) {
     // frames are deep, so stacks of them need room
     const depth = object.userData.deep ? z * 1.9 : z > 0.1 ? z * 1.9 + 0.06 : z;
     object.position.set(x, y, depth);
     object.rotation.z = THREE.MathUtils.degToRad(degrees);
-    scene.add(object);
-    touchable.push(object);
-    dirty = true;
-    return object;
+    waiting.push({ object, then });
   }
   function drop(
     object: THREE.Object3D,
@@ -171,17 +214,11 @@ export async function openFridge({ canvas, track, signal, onChapter }: Options):
     z: number,
     degrees = 0,
   ) {
-    stick(object, x, y, z, degrees);
+    const swing = random() - 0.5;
     object.visible = false;
-    drops.push({
-      object,
-      z: object.position.z,
-      rotation: object.rotation.z,
-      chapter,
-      beat,
-      shown: 0,
-      swing: random() - 0.5,
-    });
+    stick(object, x, y, z, degrees, () =>
+      drops.push({ object, z: object.position.z, rotation: object.rotation.z, chapter, beat, shown: 0, swing }),
+    );
   }
   /** Drops things around a chapter's centre. */
   const around = (chapter: ChapterId) => {
@@ -192,6 +229,7 @@ export async function openFridge({ canvas, track, signal, onChapter }: Options):
   const hero = (object: THREE.Object3D, z: number, degrees: number, beat: number, desktop: Spot, mobile: Spot) => {
     drop(object, "start", beat, desktop[0], desktop[1], z, degrees);
     heroes.push({ object, desktop, mobile });
+    place(heroes.at(-1)!);
   };
   const scaled = <T extends THREE.Object3D>(object: T, scale: number) => {
     object.scale.setScalar(scale);
@@ -201,7 +239,6 @@ export async function openFridge({ canvas, track, signal, onChapter }: Options):
   const { dome } = models;
 
   /* ---------- pictures ---------- */
-  const loading = new Map<string, Promise<papers.Picture>>();
   /** Loads each file once. A missing picture leaves a blank print, and the words around it still go up. */
   function load({ src, width, height }: { src: string; width: number; height: number }) {
     let picture = loading.get(src);
@@ -224,7 +261,8 @@ export async function openFridge({ canvas, track, signal, onChapter }: Options):
     return Object.fromEntries(loaded) as Record<Name, papers.Picture>;
   }
   let frames = 0;
-  const print = (image: papers.Picture, size: number, caption?: string) => models.print(image, size, frames++, caption);
+  const print = (image: papers.Picture, size: number, caption?: string) =>
+    models.print(image, size, frames++, detail, caption);
 
   /* ---------- the first screen ---------- */
   const LETTERS = ["#ff8a4d", "#6fc064", "#ff8fb0", "#ffd149", "#7fb8f0", "#ff8a4d", "#6fc064"];
@@ -255,13 +293,13 @@ export async function openFridge({ canvas, track, signal, onChapter }: Options):
         [two[i], (i < 4 ? 0.62 : -0.55) + bob[i]],
       ),
     );
-    hero(models.sticker(jsit, 1.42), 0.12, 0, 8, [0.35, 1.49], [0.1, 1.66, 0.86]);
-    hero(card(papers.hello(), "#ffe998"), 0.02, -2, 7, [0.05, -1.13], [-0.05, -1.6]);
-    hero(dome("#ff8a4d"), 0.06, 0, 9, [0.94, -0.68], [0.84, -1.14]);
-    hero(print(booth, 1.45), 0.02, 6, 9, [-2.1, -1.1], [-0.8, -2.62, 0.8]);
-    hero(dome("#6fc064"), 0.11, 0, 9, [-2.17, -0.42], [-0.83, -2.08]);
-    hero(print(chair, 1.36), 0.03, -5, 10, [2.15, -1.14], [0.85, -2.68, 0.82]);
-    hero(models.sofa(), 0.11, -5, 11, [2.2, -0.5, 0.66], [0.88, -2.2, 0.54]);
+    hero(models.sticker(jsit, 1.42, detail), 0.12, 0, 8, [0.35, 1.49], [0.1, 1.66, 0.86]);
+    hero(card(papers.hello(), "#ffe998"), 0.02, -2, 7, [0.05, -1.13], [-0.05, -1.56]);
+    hero(dome("#ff8a4d"), 0.06, 0, 9, [0.94, -0.68], [0.84, -1.1]);
+    hero(print(booth, 1.45), 0.02, 6, 9, [-2.1, -1.1], [-0.8, -2.66, 0.8]);
+    hero(dome("#6fc064"), 0.11, 0, 9, [-2.17, -0.42], [-0.83, -2.13]);
+    hero(print(chair, 1.36), 0.03, -5, 10, [2.15, -1.14], [0.85, -2.72, 0.82]);
+    hero(models.sofa(), 0.11, -5, 11, [2.2, -0.5, 0.66], [0.88, -2.24, 0.54]);
   }
 
   /* ---------- the rest of the fridge, then the room ---------- */
@@ -294,6 +332,7 @@ export async function openFridge({ canvas, track, signal, onChapter }: Options):
       put(print(lean, 1.7), 2, 1.42, -0.2, 0.07, -8);
       put(print(dock, 1.6), 3, 0.42, -0.62, 0.13, -5);
       put(print(starlink, 1.66), 4, 1.22, -0.6, 0.2, 3);
+      if (!phone) for (const job of WORK) waiting.push({ object: jobCard(job).object });
     },
     async () => {
       // koi for Magikarp, dinner for Nuvo
@@ -310,9 +349,9 @@ export async function openFridge({ canvas, track, signal, onChapter }: Options):
       const put = around("reading");
       const { stacks, bench, library } = await pictures("stacks", "bench", "library");
       put(card(papers.reading(), "#ffe998"), 0, -1.04, 0.6, 0.02, -2.5);
-      put(card(papers.writing(), "#fffdf6"), 1, -1.06, -0.58, 0.03, 2);
+      put(card(papers.writing(), "#fffdf6"), 0.5, -1.06, -0.58, 0.03, 2);
       put(dome("#ff8a4d"), 0, -0.38, 1.07, 0.05);
-      put(dome("#6fc064"), 1, -0.38, -0.1, 0.06);
+      put(dome("#6fc064"), 0.5, -0.38, -0.1, 0.06);
       put(print(stacks, 1.8), 1, 1.45, 0.2, 0.02, 10);
       put(print(bench, 1.75), 2, 0.58, 0.22, 0.07, -9);
       put(print(library, 1.75), 3, 0.95, -0.18, 0.13, 3);
@@ -353,20 +392,26 @@ export async function openFridge({ canvas, track, signal, onChapter }: Options):
       put(card(papers.elsewhere(), "#ffe998", { curl: 0.16 }), 1, 1.22, -0.62, 0.22, -6);
     },
     async () => {
-      const { rumor, charliecut, city, starlink, ben } = await pictures(
-        "rumor",
-        "charliecut",
-        "city",
-        "starlink",
-        "ben",
-      );
+      const photos = pictures("rumor", "charliecut", "city", "starlink", "ben");
+      let vertices = 0;
+      for (const mesh of furniture.build(await fetchRoom(signal))) {
+        await prepare(mesh);
+        if (signal.aborted) return;
+        scene.add(mesh);
+        dirty = true;
+        vertices += mesh.geometry.attributes.position.count;
+        if (vertices > 40000) {
+          vertices = 0;
+          await nextFrame();
+        }
+      }
+      const { rumor, charliecut, city, starlink, ben } = await photos;
       const inRoom = (object: THREE.Object3D, x: number, y: number, z: number) => {
         object.position.set(x, y, z);
-        scene.add(object);
-        touchable.push(object);
+        waiting.push({ object });
       };
-      inRoom(models.sticker(rumor, 14, 0.15), 15.6, FLOOR + 7.05, 5.1);
-      const cat = models.sticker(charliecut, 3.75, 0.13);
+      inRoom(models.sticker(rumor, 14, detail, 0.15), 15.6, FLOOR + 7.05, 5.1);
+      const cat = models.sticker(charliecut, 3.75, detail, 0.13);
       cat.rotation.z = -0.29;
       inRoom(cat, 24.6, FLOOR + 5.5, 5.5);
       [city, starlink, ben].forEach((image, i) => inRoom(models.poster(image, 5.5, 7.7), 16.5 + i * 10, 5.2, -8.4));
@@ -379,8 +424,8 @@ export async function openFridge({ canvas, track, signal, onChapter }: Options):
   ];
 
   /* ---------- cards about jobs ---------- */
-  // One card at a time, taking turns. Hovering or focusing a job brings up its card and holds it there. On a phone the
-  // receipt and the card aren't in view together, so tapping a job unfolds its details from the receipt instead.
+  // One card at a time, taking turns. Hovering or focusing a job brings up its card and holds it there. Phones have no
+  // room for the cards, so tapping a job unfolds its details from the receipt instead.
   const RECEIPT = { x: -1.2, y: -0.02, scale: 0.92, curl: 0.2 }; // from the middle of the work chapter
   const CARD = { x: 0.92, top: 1.28 };
   const cards = new Map<Job, Swinging>();
@@ -428,9 +473,7 @@ export async function openFridge({ canvas, track, signal, onChapter }: Options):
     dirty = true;
   }
 
-  function show(job: Job) {
-    showing = job;
-    if (cards.has(job)) return;
+  function jobCard(job: Job) {
     const sheet = papers.jobCard(job);
     const object = card(sheet, "#ffe998", { curl: 0.1 });
     const pin = dome("#ff8a4d");
@@ -440,14 +483,19 @@ export async function openFridge({ canvas, track, signal, onChapter }: Options):
     const z = 0.55;
     const [cx, cy] = CENTERS.work;
     object.position.set(cx + CARD.x, cy + CARD.top - sheet.h / 2, z);
-    scene.add(object);
-    touchable.push(object);
-    cards.set(job, { object, z, rotation: 0.02, shown: 0, swing: 0.5 });
+    const item: Swinging = { object, z, rotation: 0.02, shown: 0, swing: 0.5 };
+    cards.set(job, item);
+    return item;
+  }
+  function show(job: Job) {
+    showing = job;
+    if (!cards.has(job)) putUp({ object: jobCard(job).object }); // the window was phone-shaped until now
   }
   const showJob = (company?: string) => {
     const job = WORK.find((candidate) => candidate.company === company);
+    if (phone && (job || focused)) opened = job;
+    else if (job) show(job);
     focused = !!job;
-    if (job) show(job);
   };
   /** Holds the card for whatever is at a point: a job on the receipt, or the card itself. */
   function point(event: MouseEvent) {
@@ -458,10 +506,10 @@ export async function openFridge({ canvas, track, signal, onChapter }: Options):
     return hot;
   }
   function turnCards(now: number, scroll: number, dt: number) {
-    const up = !!logos && beatsInto(shots, "work", scroll) >= 1;
+    const up = !phone && !!logos && beatsInto(shots, "work", scroll) >= 1;
     if (up) show(showing);
     if (current !== "work") held = false;
-    if (held || focused || opened || !up || current !== "work") shownAt = now;
+    if (held || focused || !up || current !== "work") shownAt = now;
     // long enough to read it
     else if (!still && now - shownAt > 2500 + showing.details.join().length * 24) {
       show(WORK[(WORK.indexOf(showing) + 1) % WORK.length]);
@@ -476,7 +524,7 @@ export async function openFridge({ canvas, track, signal, onChapter }: Options):
   const ease = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
   function poseFor({ chapter, opens, x, y, w, h, yaw, roll, lift }: Shot): Pose {
     // step back from the receipt to fit what's unfolded
-    if (longer && chapter === "work" && !opens) {
+    if (longer && chapter === "work" && opens) {
       y -= longer / 2;
       h = Math.max(h, 2.6 + longer);
     }
@@ -522,9 +570,7 @@ export async function openFridge({ canvas, track, signal, onChapter }: Options):
 
     for (const item of drops) {
       const due =
-        item.chapter === "start"
-          ? now - start > 250 + item.beat * 90
-          : beatsInto(shots, item.chapter, scroll) >= item.beat;
+        item.chapter === "start" ? now - start > 250 + item.beat * 90 : isDue(shots, item.chapter, item.beat, scroll);
       swing(item, due, dt);
     }
     turnCards(now, scroll, dt);
@@ -606,13 +652,13 @@ export async function openFridge({ canvas, track, signal, onChapter }: Options):
     camera.layers.set(0);
 
     renderer.setRenderTarget(null);
-    renderer.render(screen, screenCamera);
+    renderer.render(flat, screenCamera);
   }
 
   /* ---------- input ---------- */
   function go(chapter: ChapterId, behavior: ScrollBehavior = still ? "instant" : "smooth") {
     const shot = shots.find((candidate) => candidate.opens && candidate.chapter === chapter)!;
-    scrollTo({ top: chapter === "start" ? 0 : (shot.end - 0.04) * height, behavior });
+    scrollTo({ top: chapter === "start" ? 0 : shot.rest * height, behavior });
   }
 
   const ray = new THREE.Raycaster();
@@ -654,6 +700,8 @@ export async function openFridge({ canvas, track, signal, onChapter }: Options):
       },
       { signal },
     );
+    let touched = false; // Safari says a tap's click came from a mouse, so ask the event before it
+    canvas.addEventListener("pointerdown", (event) => void (touched = event.pointerType !== "mouse"), { signal });
     canvas.addEventListener(
       "click",
       (event) => {
@@ -661,10 +709,10 @@ export async function openFridge({ canvas, track, signal, onChapter }: Options):
         const href = hot?.href;
         if (href?.startsWith("mailto:")) location.href = href;
         else if (href) window.open(href, "_blank", "noopener");
-        // hovering already does this for a mouse
-        if (href || (event as PointerEvent).pointerType === "mouse") return;
-        if (!phone) point(event);
-        else if (hot?.job) show((opened = hot.job === opened ? undefined : hot.job) ?? showing);
+        if (href) return;
+        if (!phone) {
+          if (touched) point(event); // hovering already does this for a mouse
+        } else if (hot?.job) opened = hot.job === opened ? undefined : hot.job;
       },
       { signal },
     );
@@ -693,7 +741,7 @@ export async function openFridge({ canvas, track, signal, onChapter }: Options):
         const { clientX: x, clientY: y } = event.touches[0];
         const dx = touch.x - x,
           dy = touch.y - y;
-        if (touch.sideways === undefined && Math.hypot(dx, dy) >= 6) touch.sideways = Math.abs(dx) > Math.abs(dy);
+        if (touch.sideways === undefined && Math.hypot(dx, dy) >= 10) touch.sideways = Math.abs(dx) > Math.abs(dy);
         if (!touch.sideways) return;
         event.preventDefault();
         scrollBy({ top: dx * 2.2, behavior: "instant" });
@@ -724,27 +772,39 @@ export async function openFridge({ canvas, track, signal, onChapter }: Options):
     clearTarget?.dispose();
     renderer.dispose();
   });
-  const [room, first] = await Promise.all([
-    fetchRoom(signal),
-    pictures("jsit", "booth", "chair"),
-    document.fonts.load('700 10px "Pixelify"'),
-    document.fonts.load('10px "Geist Pixel"'),
+  resize();
+  const furniture = furnish();
+  scene.add(...furniture.backdrop);
+  const [[low, high], fridge, first] = await firstFiles;
+  signal.throwIfAborted();
+  composite.uniforms.la.value = low;
+  composite.uniforms.lb.value = high;
+  buildStart(first);
+  const meshes = [...furniture.build(fridge)];
+  await Promise.all([
+    ...[...furniture.backdrop, ...meshes, ...waiting.map(({ object }) => object)].map(prepare),
+    renderer.compileAsync(flat, screenCamera),
   ]);
   signal.throwIfAborted();
-  scene.add(buildRoom(room));
-  buildStart(first);
-  resize();
+  scene.add(...meshes);
+  waiting.splice(0).forEach(putUp);
   listen();
   start = last = performance.now();
   frame = requestAnimationFrame(tick);
 
   void (async () => {
     for (const build of builders) {
-      if (signal.aborted) return;
       await build();
-      dirty = true;
+      for (const item of waiting.splice(0)) {
+        await prepare(item.object);
+        await nextFrame();
+        if (signal.aborted) return;
+        upload(item.object);
+        putUp(item);
+      }
     }
-  })().catch((error: unknown) => console.error(error));
+    loading.clear();
+  })().catch((error: unknown) => signal.aborted || console.error(error));
 
   return { go, chapter: () => current, showJob };
 }

@@ -134,8 +134,11 @@ function clearMesh(canvas: HTMLCanvasElement, geometry: THREE.BufferGeometry, cu
 }
 
 const FRAMES = ["#8fc1f0", "#ffd95e", "#8ccb7a", "#ffb0c0", "#ff9e5e", "#cdb8f0"];
-/** A photo behind a cream mat, in a moulded frame. The photo stays sharp; the frame belongs to the pixel world. */
-export function print(image: Picture, height: number, frame: number, caption?: string) {
+/**
+ * A photo behind a cream mat, in a moulded frame. The photo stays sharp; the frame belongs to the pixel world.
+ * `detail` is the most pixels per unit that the screen can show.
+ */
+export function print(image: Picture, height: number, frame: number, detail: number, caption?: string) {
   const mat = 0.05,
     bar = 0.115,
     depth = 0.12;
@@ -143,8 +146,9 @@ export function print(image: Picture, height: number, frame: number, caption?: s
     w = (h * image.width) / image.height;
   const W = w + mat * 2,
     H = h + mat * 2 + (caption ? 0.25 : 0);
-  const k = image.height / h;
+  const k = Math.min(image.height / h, detail);
   const [canvas, g] = newCanvas(W * k, H * k);
+  g.imageSmoothingQuality = "high";
   g.fillStyle = "#fffdf6";
   g.fillRect(0, 0, canvas.width, canvas.height);
   g.drawImage(image, mat * k, mat * k, w * k, h * k);
@@ -154,8 +158,8 @@ export function print(image: Picture, height: number, frame: number, caption?: s
   for (const mesh of group.children) mesh.position.z = 0.035;
   const wood = solid(FRAMES[frame % FRAMES.length], { roughness: 0.45, clearcoat: 0.3 });
   for (const side of [-1, 1]) {
-    add(group, box(W + bar * 1.64, bar, depth, 4, 0.035), wood, 0, side * (H / 2 + bar * 0.32), depth / 2);
-    add(group, box(bar, H + bar * 0.2, depth, 4, 0.035), wood, side * (W / 2 + bar * 0.32), 0, depth / 2);
+    add(group, box(W + bar * 1.64, bar, depth, 2, 0.035), wood, 0, side * (H / 2 + bar * 0.32), depth / 2);
+    add(group, box(bar, H + bar * 0.2, depth, 2, 0.035), wood, side * (W / 2 + bar * 0.32), 0, depth / 2);
   }
   group.userData.deep = true;
   return group;
@@ -172,10 +176,10 @@ export function poster(image: Picture, w: number, h: number) {
 }
 
 /** A cut-out photo with a stepped, pixel-shaped white border. */
-export function sticker(image: Picture, height: number, cell = 0.034) {
-  const k = image.height / height,
+export function sticker(image: Picture, height: number, detail: number, cell = 0.034) {
+  const k = Math.min(image.height / height, detail),
     pad = 3;
-  const w = image.width / k;
+  const w = (image.width / image.height) * height;
   const nx = Math.ceil(w / cell) + pad * 2,
     ny = Math.ceil(height / cell) + pad * 2;
   const [, small] = newCanvas(nx, ny, { willReadFrequently: true });
@@ -194,7 +198,8 @@ export function sticker(image: Picture, height: number, cell = 0.034) {
     for (let x = 0; x < nx; x++)
       if (nearFilled(x, y))
         g.fillRect(Math.floor(x * size), Math.floor(y * size), Math.ceil(size) + 1, Math.ceil(size) + 1);
-  g.drawImage(image, pad * size, pad * size);
+  g.imageSmoothingQuality = "high";
+  g.drawImage(image, pad * size, pad * size, w * k, height * k);
   return clearMesh(canvas, sheetGeometry(nx * cell, ny * cell, 0.1), true);
 }
 

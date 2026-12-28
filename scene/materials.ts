@@ -70,6 +70,10 @@ export function canvasTexture(canvas: HTMLCanvasElement, anisotropy: number) {
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = anisotropy;
+  // Once it's on the GPU the canvas is only a second copy, and phones run out of memory for those.
+  texture.onUpdate = () => {
+    (texture.image as HTMLCanvasElement).width = 0;
+  };
   return texture;
 }
 

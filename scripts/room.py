@@ -1,4 +1,4 @@
-"""Models the fridge, the sofa and the room around them, with baked ambient occlusion, into scene/room.bin.
+"""Models the fridge, the sofa and the room around them, with baked ambient occlusion, into scene/fridge.bin and scene/room.bin.
 Run: blender -b --factory-startup -P scripts/room.py
 Units match scene/fridge.ts (x right, y up, z towards the viewer). The fridge door face is z = 0.
 Scale: 1 unit is about 9.2 cm, taken from a 92 cm wide, 1.7 m tall fridge. Everything else is sized from that."""
@@ -333,14 +333,22 @@ for m, v, nn, uv, t in OUT:
             if d is not None: s += (1 - d / REACH) ** 1.3
         ao[i] = 1 - s / rays
     g = groups.setdefault(m, [[], [], [], [], [], 0]); g[0].append(v); g[1].append(nn); g[2].append(uv); g[3].append(ao); g[4].append(t + g[5]); g[5] += len(v)
-head, blob = {}, b''
-def push(a):
-    global blob
-    at = len(blob); blob += a.tobytes(); blob += b'\0' * (-len(blob) % 4); return at
+# Two files. The site opens with fridge.bin, and room.bin follows. Each material is cut into pieces along the room, so
+# the site only draws the pieces in view.
+def pack(name, pieces):
+    head, blob = [], bytearray()
+    def push(a):
+        at = len(blob); blob.extend(a.tobytes()); blob.extend(b'\0' * (-len(blob) % 4)); return at
+    for m, mapped, v, nn, uv, ao, t in pieces:
+        k = len(v); lo, hi = v.min(0), v.max(0); ul, uh = uv.min(0), uv.max(0); q = lambda a, l, h: np.round((a - l) / np.maximum(h - l, 1e-6) * 65535).astype('u2')
+        n4 = np.zeros((k, 4), 'i1'); n4[:, :3] = np.round(nn * 127); p4 = np.zeros((k, 4), 'u2'); p4[:, :3] = q(v, lo, hi)
+        head.append(dict(look=m, n=k, i=int(t.size), wide=bool(k > 65535), lo=lo.tolist(), hi=hi.tolist(), ul=ul.tolist(), uh=uh.tolist(), p=push(p4), nm=push(n4), uv=push(q(uv, ul, uh)) if mapped else -1, ao=push(np.round(np.clip(ao, 0, 1) * 255).astype('u1')), ix=push(t.ravel().astype('u4' if k > 65535 else 'u2'))))
+    h = json.dumps(head).encode(); h += b' ' * (-len(h) % 4); raw = zlib.compress(len(h).to_bytes(4, 'little') + h + blob, 9)
+    open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'scene', name), 'wb').write(raw); print(name, len(pieces), 'pieces', len(raw), 'bytes')
+fridge, room = [], []
 for m, (v, nn, uv, ao, t, k) in groups.items():
-    v, nn, uv, ao, t = map(np.concatenate, (v, nn, uv, ao, t)); lo, hi = v.min(0), v.max(0); ul, uh = uv.min(0), uv.max(0); q = lambda a, l, h: np.round((a - l) / np.maximum(h - l, 1e-6) * 65535).astype('u2')
-    n4 = np.zeros((k, 4), 'i1'); n4[:, :3] = np.round(nn * 127); p4 = np.zeros((k, 4), 'u2'); p4[:, :3] = q(v, lo, hi)
-    head[m] = dict(n=k, i=int(t.size), wide=bool(k > 65535), lo=lo.tolist(), hi=hi.tolist(), ul=ul.tolist(), uh=uh.tolist(), p=push(p4), nm=push(n4), uv=push(q(uv, ul, uh)) if np.ptp(uv) else -1, ao=push(np.round(np.clip(ao, 0, 1) * 255).astype('u1')), ix=push(t.ravel().astype('u4' if k > 65535 else 'u2')))
-    print(m, k, t.shape[0], 'ao', round(float(ao.min()), 2), round(float(ao.mean()), 2))
-h = json.dumps(head).encode(); h += b' ' * (-len(h) % 4); raw = len(h).to_bytes(4, 'little') + h + blob
-open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'scene', 'room.bin'), 'wb').write(zlib.compress(raw, 9)); print('room.bin', len(raw), len(zlib.compress(raw, 9)))
+    v, nn, uv, ao, t = map(np.concatenate, (v, nn, uv, ao, t)); x = v[t][:, :, 0].mean(1); cell = np.floor(x / 16).astype(int)
+    if m not in ('wall', 'floor', 'skirt', 'leaf'): cell[np.abs(x) < 5.3] = 999
+    for c in np.unique(cell):
+        used, index = np.unique(t[cell == c], return_inverse=True); (fridge if c == 999 else room).append((m, bool(np.ptp(uv)), v[used], nn[used], uv[used], ao[used], index.reshape(-1)))
+pack('fridge.bin', fridge); pack('room.bin', room)
