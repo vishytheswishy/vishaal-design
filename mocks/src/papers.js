@@ -1,4 +1,5 @@
 // Everything printed on the fridge. Units: 1 = 1/100 of a world unit. Type is Pixelify Sans over Geist Pixel.
+import MIXES from "./mixes.json";
 export const INK = "#2a2233", BLUE = "#3a58ad", RED = "#c4512a", GREEN = "#2f6b4f", SOFT = "#5f566c";
 const SCALE = 8.2, BIG = 'px "Pixelify"', TXT = 'px "Geist Pixel"';
 // Ordered dither on paper. Each ink fades into a second one, a square cell at a time, with the same 4x4 matrix as the room.
@@ -65,7 +66,7 @@ export const receipt = logo => sheet(150, 252, t => {
     t.text(who, X, y, 8.4); if (when) t.text(when, R, y, f, { align: "right" }); y += 9.4;
     for (const [s, d] of roles) { t.text(s, X, y, f, { color: SOFT }); if (d) t.text(d, R, y, f, { align: "right" }); y += 9; } y += 5.4;
   };
-  row("darkmatter", "Darkmatter", "now", [["AI infrastructure"]]);
+  row("darkmatter", "Darkmatter", "now", [["member of technical staff"]]);
   row("pedestal", "Pedestal", "01/25", [["founding engineer, hire no. 1,"], ["then head of product,"], ["now advisor"]]);
   row("eclipse", "Eclipse VC", "11/24", [["engineer in residence"]]);
   row("medeloop", "Medeloop AI", "04/24", [["ML engineer, clinical research"]]);
@@ -75,11 +76,11 @@ export const receipt = logo => sheet(150, 252, t => {
   t.text("linkedin.com/in/vishaaly", 75, y + 17, f, { align: "center", color: BLUE, href: "https://www.linkedin.com/in/vishaaly/" });
 }, "#ffdcbc");
 
-const LAUNCH = "https://www.linkedin.com/posts/henrycipolla_we-raised-a-47m-seed-round-to-surface-the-activity-7528542449514950656-XRpx";
+const PRESS = [["TechCrunch", "https://techcrunch.com/2026/11/17/pedestal-ai-raises-4-7-million-to-agentify-the-supply-chain/"], ["Maersk story", "https://www.pedestal.ai/customers/maersk"], ["LinkedIn", "https://www.linkedin.com/posts/friday-brief-w47-ugcPost-7529456973218508800-5dDQ/"]];
 export const pedestal = () => sheet(172, 84, t => {
   t.text("Pedestal", 10, 26, 15, { big: true, color: RED });
-  const y = t.wrap("Helped close Maersk, Wayfair and every current customer. Reached 7-figure ARR within the year.", 10, 40, 154, 10.4, 8.2);
-  const m = t.text("launch post on LinkedIn", 10, y + 2, 8.2, { color: BLUE, href: LAUNCH }); t.bar(10, y + 4, m, BLUE);
+  const y = t.wrap("Helped close Maersk, Wayfair and every current customer. Reached $XM in rev within the year.", 10, 40, 154, 10.4, 8.2);
+  let x = 10; for (const [s, h] of PRESS) { const m = t.text(s, x, y + 2, 7.2, { color: BLUE, href: h }); t.bar(x, y + 4, m, BLUE); x += m + 8; }
 }, "#ffd95e");
 
 export const menu = () => sheet(148, 240, t => {
@@ -92,7 +93,7 @@ export const menu = () => sheet(148, 240, t => {
   item("Salesparty", "2023", "Cut account research for AWS sellers from 1.5 hours to 20 minutes a week.", [["AWS on account summaries, 2024", "https://aws.amazon.com/blogs/machine-learning/aws-boosts-sales-pipeline-using-generative-ai-solution-built-on-amazon-bedrock/"]]);
   item("Magikarp", "2024", "A 7B code model. Reinforcement learning taught it AWS commands.", [["model", "https://huggingface.co/VishaalY/magikarp-7b"], ["dataset", "https://huggingface.co/datasets/VishaalY/synthetic-code-generations"]]);
   item("Nuvo", "2023", "What would Anthony Bourdain eat near you? Won the MongoDB SF AI Hackathon.", [["devpost", "https://devpost.com/software/nuvo"]]);
-  item("Identify", "", "Identity checks as a managed service. Lives in Figma.", [["prototype", "https://www.figma.com/proto/WUcw1lDudEu3gYgUt6tXT0/Identify-Workflow?node-id=593-779&starting-point-node-id=593%3A779"]]);
+  item("Identify", "2023", "Identity checks as a managed service. Lives in Figma.", [["prototype", "https://www.figma.com/proto/WUcw1lDudEu3gYgUt6tXT0/Identify-Workflow?node-id=593-779&starting-point-node-id=593%3A779"]]);
 }, "#b3dda6");
 
 const card = (head, h, tint, items) => () => sheet(150, h, t => {
@@ -110,14 +111,15 @@ export const writes = card("Writing", 94, "#b3dda6", [
 ]);
 
 const SPOTIFY = "https://open.spotify.com/user/22r7genjh464siu4g3v2ndcbq";
-const MIXES = [["mass appeal", "0dG6GLxi44Im2Rub2DDuBZ"], ["i have incurable adhd", "5BMonhxn7WBFmioG31MiXt"], ["club set", "74NYQHK17HOhBXc8AEPdZ6"], ["edm is cool i guess", "1kgH1zdif3MLQ9AUbhompg"], ["play this in order", "3sYfuMoaU8ViauMoXIjIDj"], ["fall 25", "0plIqoV22uco8MKe1bJYxQ"], ["winter 24", "6sulwRgcf1xQ12e7QRODti"], ["summer 24", "2d8PaTxXqL0TBYsRyVLy55"], ["leg day", "289DDTTAHDw6GJlWKLRfpM"], ["carbs", "6gPOzay6Hk7nvjbMH2jTV3"]];
+// The three newest mixes, from mixes.ts.
+const month = d => new Date(d + "T12:00Z").toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
 export const mixes = () => sheet(248, 134, t => {
   t.text("Mixes", 14, 32, 25, { big: true, color: RED }); const m = t.text("everything on Spotify", 234, 29, 8.6, { align: "right", color: BLUE, href: SPOTIFY }); t.bar(234 - m, 31, m, BLUE);
-  const { g } = t, C = ["#ff9e5e", "#8ccb7a", "#ffb0c0", "#8fc1f0", "#ffd95e"];
-  MIXES.forEach(([s, id], i) => {
-    const x = i < 5 ? 14 : 152, y = 52 + i % 5 * 17; // a little pixel record, then the name
-    g.fillStyle = INK; g.fillRect(x + 2, y - 10, 8, 12); g.fillRect(x, y - 8, 12, 8); g.fillRect(x + 1, y - 9, 10, 10); t.fade(x + 2, y - 10, 8, 12, "#6a4fa3", -.1, .6, .5); g.fillStyle = C[i % 5]; g.fillRect(x + 4, y - 6, 4, 4); g.fillStyle = "#fffdf6"; g.fillRect(x + 5.5, y - 4.5, 1, 1);
-    t.text(s, x + 17, y, 10.2); t.link(x - 2, y - 13, i < 5 ? 132 : 90, 17, "https://open.spotify.com/playlist/" + id);
+  const { g } = t, C = ["#ff9e5e", "#8ccb7a", "#ffb0c0"];
+  MIXES.forEach(({ name, id, songs, updated }, i) => {
+    const x = 14, y = 43 + i * 28; // a pixel record, then the name
+    g.fillStyle = INK; g.fillRect(x + 4, y, 16, 24); g.fillRect(x, y + 4, 24, 16); g.fillRect(x + 2, y + 2, 20, 20); t.fade(x + 4, y, 16, 24, "#6a4fa3", -.1, .6, .8); g.fillStyle = C[i]; g.fillRect(x + 8, y + 8, 8, 8); g.fillStyle = "#fffdf6"; g.fillRect(x + 11, y + 11, 2, 2);
+    t.text(name, x + 32, y + 11, 13); t.text(`${songs} songs, last added to ${month(updated)}`, x + 32, y + 21.5, 8, { color: SOFT }); t.link(x - 2, y - 2, 224, 28, "https://open.spotify.com/playlist/" + id);
   });
 }, "#ffd95e");
 

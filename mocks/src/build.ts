@@ -1,6 +1,7 @@
 // Bundles the fridge mock into one self-contained HTML file: ../fridge.html
 import opentype from "opentype.js";
 import wawoff2 from "wawoff2";
+import mixes from "./mixes.json"; // made by mixes.ts
 const nm = "node_modules/";
 const b64 = async (p: string) => Buffer.from(await Bun.file(p).arrayBuffer()).toString("base64");
 
@@ -33,6 +34,6 @@ await Bun.write("images.gen.js", img);
 const out = await Bun.build({ entrypoints: ["main.js"], format: "iife", minify: true });
 if (!out.success) throw new AggregateError(out.logs);
 const js = (await out.outputs[0].text()).replaceAll("</script", "<\\/script");
-const html = (await Bun.file("index.html").text()).replace("/*FONTS*/", () => css).replace("/*JS*/", () => js);
+const html = (await Bun.file("index.html").text()).replace("<!--MIXES-->", () => mixes.map(m => `<li><a href="https://open.spotify.com/playlist/${m.id}">${Bun.escapeHTML(m.name)}</a>, ${m.songs} songs</li>`).join("")).replace("/*FONTS*/", () => css).replace("/*JS*/", () => js);
 await Bun.write("../fridge.html", html);
 console.log("fridge.html", (html.length / 1e6).toFixed(2), "MB");
