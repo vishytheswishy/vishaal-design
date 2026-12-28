@@ -37,7 +37,9 @@ const RED = "#c4512a";
 const GREEN = "#2f6b4f";
 const SOFT = "#5f566c";
 const PAPER = "#fffdf6";
-const SCALE = 8.2; // canvas pixels per unit
+let SCALE = 8.2; // canvas pixels per unit
+/** Prints smaller, for screens that can't show more than `detail` pixels per world unit. */
+export const printFor = (detail: number) => (SCALE = Math.min(SCALE, detail / 100));
 const fontOf = (size: number, big = false) => (big ? `700 ${size}px "Pixelify"` : `${size}px "Geist Pixel"`);
 
 export function newCanvas(

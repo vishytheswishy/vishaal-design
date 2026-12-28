@@ -10,10 +10,12 @@ bun dev
 ## Changing things
 
 - **Words and links:** `content/site.ts`. The page's HTML and the cards on the fridge both read from it.
-- **Photos:** put the file in `photos/`, then add it with its alt text to `content/photos.ts`. Strip the location data first.
+- **Photos:** put a WebP file in `photos/`, then add it with its alt text to `content/photos.ts`. Strip the location data first.
 - **Mixes:** `bun mixes` fetches the three newest Spotify playlists into `content/mixes.json`.
 - **Where things sit on the fridge:** the builders in `scene/fridge.ts`. The camera's stops are in `scene/shots.ts`.
-- **The room:** `scripts/room.py` runs in Blender and writes `scene/room.bin`.
+- **The room:** `scripts/room.py` runs in Blender and writes `scene/fridge.bin`, which loads first, and
+  `scene/room.bin`.
+- **The palette:** edit `scripts/dither.ts`, then run it with `bun scripts/dither.ts` to write `scene/dither.bin`.
 
 ## How it works
 

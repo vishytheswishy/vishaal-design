@@ -137,7 +137,7 @@ main ul {
   aspect-ratio: 4 / 5;
   object-fit: cover;
 }
-.album img[src*=".png"] {
+.album img:is([src*="/jsit."], [src*="/rumor."], [src*="/charliecut."]) {
   object-fit: contain;
 }
 
@@ -265,6 +265,11 @@ nav a:focus-visible {
   padding: 0;
   overflow: hidden;
   clip-path: inset(50%);
+}
+/* The fridge has these photos. Far off screen, they keep their descriptions and never download. */
+.fridge .album {
+  position: fixed;
+  top: 100000px;
 }
 .fridge nav {
   position: fixed;

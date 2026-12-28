@@ -8,6 +8,8 @@ type Framing = {
   desktop: Rect;
   /** Phones see a chapter in one or two parts. */
   phone: Rect[];
+  /** On phones, the words come first and the photos are in the second part. */
+  wordsFirst?: boolean;
   yaw?: number;
   roll?: number;
   lift?: number;
@@ -38,16 +40,18 @@ const BEATS: Partial<Record<ChapterId, number>> = {
   "outside-work": 5,
   contact: 2,
 };
-const BEAT = 0.3;
+/** Screens of scroll in a beat. Phones go faster, since they have more stops to make. */
+const BEAT = 0.3,
+  PHONE_BEAT = 0.2;
 
 const FRAMINGS: Framing[] = [
-  { chapter: "start", desktop: [0, 0.1, 7.3, 4.65], phone: [[0, -1.25, 3.7, 6]], yaw: 0.1, roll: -0.02 },
+  { chapter: "start", desktop: [0, 0.1, 7.3, 4.65], phone: [[0, -0.48, 3.7, 6]], yaw: 0.1, roll: -0.02 },
   {
     chapter: "background",
     desktop: [0, 0, 4.2, 2.7],
     phone: [
-      [-0.85, 0, 2.05, 3],
-      [1.14, -0.02, 1.72, 2.6],
+      [-1, 0.02, 2.5, 3],
+      [1.12, -0.02, 1.76, 2.5],
     ],
     yaw: -0.16,
     roll: 0.035,
@@ -56,9 +60,10 @@ const FRAMINGS: Framing[] = [
     chapter: "work",
     desktop: [0.06, 0.04, 4.3, 2.95],
     phone: [
-      [0.86, 0.1, 2.15, 3.2],
       [-1.2, -0.02, 1.6, 2.9],
+      [0.9, -0.38, 2.4, 2.6],
     ],
+    wordsFirst: true,
     yaw: 0.15,
     roll: -0.03,
   },
@@ -66,9 +71,10 @@ const FRAMINGS: Framing[] = [
     chapter: "projects",
     desktop: [0, -0.02, 4.2, 2.8],
     phone: [
-      [-0.85, 0, 2.05, 3],
-      [1.14, 0, 1.72, 2.8],
+      [1.12, 0, 1.72, 2.8],
+      [-0.98, 0.1, 2.5, 2.8],
     ],
+    wordsFirst: true,
     yaw: -0.13,
     roll: -0.03,
   },
@@ -76,9 +82,10 @@ const FRAMINGS: Framing[] = [
     chapter: "reading",
     desktop: [0, 0, 4.0, 2.65],
     phone: [
-      [0.75, 0, 2.05, 3],
-      [-1.03, 0, 1.75, 2.9],
+      [-1.04, 0, 1.75, 2.6],
+      [1, 0.1, 2.5, 2.8],
     ],
+    wordsFirst: true,
     yaw: 0.16,
     roll: 0.03,
   },
@@ -86,9 +93,10 @@ const FRAMINGS: Framing[] = [
     chapter: "outside-work",
     desktop: [0, 0, 4.1, 2.75],
     phone: [
-      [-0.85, 0, 2.05, 3],
-      [1.06, 0, 1.7, 2.9],
+      [1.06, 0, 1.74, 2.9],
+      [-1, 0, 2.5, 2.9],
     ],
+    wordsFirst: true,
     yaw: -0.15,
     roll: 0.025,
   },
@@ -103,9 +111,15 @@ export type Shot = {
   chapter: ChapterId;
   /** The chapter starts here. */
   opens: boolean;
+  /** The chapter's photos arrive here. */
+  photos: boolean;
   /** The camera arrives at scroll position `start` and holds until `end`. */
   start: number;
   end: number;
+  /** Where links to this shot scroll to. */
+  rest: number;
+  /** Screens of scroll in a beat. */
+  beat: number;
   x: number;
   y: number;
   w: number;
@@ -119,21 +133,27 @@ export type Shot = {
 
 export function planShots(phone: boolean): Shot[] {
   const shots: Shot[] = [];
+  const beat = phone ? PHONE_BEAT : BEAT;
   let scroll = 0;
-  for (const { chapter, desktop, phone: parts, yaw = 0, roll = 0, lift = -0.05, wide = false, pan = false } of FRAMINGS)
-    (phone ? parts : [desktop]).forEach(([dx, dy, w, h], part) => {
-      const first = chapter === "start";
-      const travel = first ? 0 : pan ? 72 / (phone ? 13 : 20) : wide ? 1.1 : part ? 0.5 : 0.75;
-      const hold = wide ? 0.25 : part ? 0.55 : 0.35 + (BEATS[chapter] ?? 0) * BEAT + (chapter === "contact" ? 0.9 : 0);
+  for (const framing of FRAMINGS) {
+    const { chapter, yaw = 0, roll = 0, lift = -0.05, wide = false, pan = false, wordsFirst = false } = framing;
+    const parts = phone ? framing.phone : [framing.desktop];
+    parts.forEach(([dx, dy, w, h], part) => {
+      const photos = part === (wordsFirst ? parts.length - 1 : 0) && !pan;
+      const arrivals = photos ? (BEATS[chapter] ?? 0) * beat : 0;
+      const travel = chapter === "start" ? 0 : pan ? 72 / 20 : wide ? 1.1 : part ? 0.45 : phone ? 0.6 : 0.75;
+      const hold = wide ? 0.25 : photos ? 0.35 + arrivals + (chapter === "contact" ? 0.9 : 0) : 0.8;
       const [cx, cy] = CENTERS[chapter];
       const start = scroll + travel;
       scroll = start + hold;
-      const opens = part === 0 && !pan;
       shots.push({
         chapter,
-        opens,
+        opens: part === 0 && !pan,
+        photos,
         start,
         end: scroll,
+        rest: photos ? scroll - 0.04 : start + 0.15, // once everything is up
+        beat,
         x: cx + dx,
         y: cy + dy,
         w,
@@ -145,13 +165,21 @@ export function planShots(phone: boolean): Shot[] {
         pan,
       });
     });
+  }
   return shots;
 }
 
 /** How many beats into `chapter` the reader is. Negative before it starts. */
 export function beatsInto(shots: Shot[], chapter: ChapterId, scroll: number) {
-  const opening = shots.find((shot) => shot.opens && shot.chapter === chapter)!;
-  return (scroll - opening.start + 0.22) / BEAT;
+  const { start, beat } = shots.find((shot) => shot.opens && shot.chapter === chapter)!;
+  return (scroll - start + 0.22) / beat;
 }
 export const beatsAfter = (shots: Shot[], chapter: ChapterId, scroll: number) =>
   beatsInto(shots, chapter, scroll) - (BEATS[chapter] ?? 0);
+
+/** Whether it's time for something to go up. Beats from 1 on are for the photos, wherever they are. */
+export function isDue(shots: Shot[], chapter: ChapterId, beat: number, scroll: number) {
+  const photos = shots.find((shot) => shot.photos && shot.chapter === chapter)!;
+  if (beat < 1 || photos.opens) return beatsInto(shots, chapter, scroll) >= beat;
+  return (scroll - photos.start + 0.4) / photos.beat >= beat;
+}
