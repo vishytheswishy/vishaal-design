@@ -6,7 +6,7 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { LOGOS, PHOTOS, type PhotoName } from "@/content/photos";
-import type { ChapterId, LogoName } from "@/content/site";
+import { type ChapterId, type Job, type LogoName, WORK } from "@/content/site";
 import { frag, lut } from "./dither";
 import { CLEAR, random, solid, world } from "./materials";
 import * as models from "./models";
@@ -22,7 +22,7 @@ const PHONE_ASPECT = 0.85; // screens narrower than this get the phone framings
 export type FridgeScene = {
   go(chapter: ChapterId, behavior?: ScrollBehavior): void;
   chapter(): ChapterId | undefined;
-  /** Puts up the note about the job at `company`, or takes it down. */
+  /** Holds up the card about the job at `company`, or lets the cards take turns again. */
   showJob(company?: string): void;
 };
 type Options = {
@@ -141,6 +141,7 @@ export async function openFridge({ canvas, track, signal, onChapter }: Options):
       object.position.y = y;
       object.scale.setScalar(scale);
     }
+    if (wasPhone !== phone) printReceipt();
     if (chapter && wasPhone !== phone) go(chapter, "instant");
     else if (chapter) scrollTo({ top: scroll * height, behavior: "instant" });
     dirty = jump = true;
@@ -281,20 +282,18 @@ export async function openFridge({ canvas, track, signal, onChapter }: Options):
     },
     async () => {
       const put = around("work");
-      const [{ mirror, lean, dock, starlink }, logos] = await Promise.all([
+      const [{ mirror, lean, dock, starlink }, loaded] = await Promise.all([
         pictures("mirror", "lean", "dock", "starlink"),
         Promise.all(Object.entries(LOGOS).map(async ([name, logo]) => [name, await load(logo)] as const)),
       ]);
-      receipt = papers.receipt(Object.fromEntries(logos) as Record<LogoName, papers.Picture>);
-      put(scaled(card(receipt, "#fffdf6", { curl: 0.2 }), RECEIPT.scale), 0, RECEIPT.x, RECEIPT.y, 0.02, -1.5);
+      logos = Object.fromEntries(loaded) as Record<LogoName, papers.Picture>;
+      printReceipt();
+      put(scaled(receipt, RECEIPT.scale), 0, RECEIPT.x, RECEIPT.y, 0.02, -1.5);
       put(dome("#ff9fb3"), 0, -1.72, 1.06, 0.06);
       put(print(mirror, 1.7), 1, 0.4, -0.18, 0.04, 8);
       put(print(lean, 1.7), 2, 1.42, -0.2, 0.07, -8);
-      put(print(dock, 1.72), 3, 0.42, -0.55, 0.13, -5);
-      put(print(starlink, 1.8), 4, 1.22, -0.5, 0.2, 3);
-      put(dome("#6fc064", 0.15), 4, 1.22, 0.28, 0.25);
-      put(card(papers.pedestal(), "#ffe998", { curl: 0.1 }), 1, 0.86, 0.84, 0.26, 1.5);
-      put(dome("#ff8a4d"), 1, 1.5, 1.17, 0.3);
+      put(print(dock, 1.6), 3, 0.42, -0.62, 0.13, -5);
+      put(print(starlink, 1.66), 4, 1.22, -0.6, 0.2, 3);
     },
     async () => {
       // koi for Magikarp, dinner for Nuvo
@@ -336,7 +335,7 @@ export async function openFridge({ canvas, track, signal, onChapter }: Options):
       // spare letters, only noticed from across the room
       for (const [char, color, x, y, degrees] of [
         ["S", 4, 3.9, -13.9, 14],
-        ["I", 0, 0.3, -6.8, 24],
+        ["I", 0, 4, -6.75, 24],
         ["A", 4, 0.9, -10.17, -12],
         ["H", 1, 3.5, -2.95, 9],
         ["V", 1, -1.5, -13.7, 12],
@@ -379,60 +378,111 @@ export async function openFridge({ canvas, track, signal, onChapter }: Options):
     },
   ];
 
-  /* ---------- notes about jobs ---------- */
-  const RECEIPT = { x: -1.2, y: -0.02, scale: 0.92 }; // from the middle of the work chapter
-  let receipt: papers.Sheet | undefined;
-  const notes = new Map<papers.Hot, Swinging>();
-  let open: papers.Hot | undefined; // the job whose note is up
-  let mouse: MouseEvent | undefined; // where the mouse or finger was, if that's what put it up
+  /* ---------- cards about jobs ---------- */
+  // One card at a time, taking turns. Hovering or focusing a job brings up its card and holds it there. On a phone the
+  // receipt and the card aren't in view together, so tapping a job unfolds its details from the receipt instead.
+  const RECEIPT = { x: -1.2, y: -0.02, scale: 0.92, curl: 0.2 }; // from the middle of the work chapter
+  const CARD = { x: 0.92, top: 1.28 };
+  const cards = new Map<Job, Swinging>();
+  let showing = WORK[0];
+  let shownAt = 0;
+  let held = false; // by the mouse or a finger
+  let focused = false;
+  let mouse: MouseEvent | undefined; // where the mouse is, if it's over the fridge
 
-  function showNote(hot?: papers.Hot) {
-    if (hot === open) return;
-    open = hot;
-    if (!hot?.job) return;
-    let note = notes.get(hot);
-    if (!note) {
-      const sheet = papers.jobNote(hot.job);
-      const object = card(sheet, "#fffdf6", { curl: 0.12 });
-      const pin = dome("#ff8a4d");
-      pin.position.set(sheet.w / 2 - 0.16, sheet.h / 2 - 0.12, 0.05);
-      object.add(pin);
-      object.visible = false;
-      scene.add(object); // not touchable, so it can't come between the mouse and the receipt
-      note = { object, z: 0.72, rotation: 0.02, shown: 0, swing: 0.5 };
-      note.object.userData.h = sheet.h;
-      notes.set(hot, note);
+  const receipt = new THREE.Group();
+  let logos: Record<LogoName, papers.Picture> | undefined;
+  let opened: Job | undefined; // the job that's unfolded, or about to be
+  let strip: { job: Job; shown: number; unfold: (open: number) => number } | undefined;
+  let longer = 0; // how much the strip adds to the receipt
+
+  /** Prints the receipt, with a folded strip for `open` if there is one. */
+  function printReceipt(open?: Job) {
+    if (!logos) return;
+    for (const mesh of receipt.children.flatMap((sheet) => sheet.children as models.InkMesh[])) {
+      mesh.geometry.dispose();
+      mesh.material.map?.dispose();
+      mesh.material.dispose();
     }
-    // Beside the job, over the photos. A phone has no beside, so under it, or above if there's no room.
+    const sheet = papers.receipt(logos, { phone, open });
+    strip = undefined;
+    longer = 0;
+    if (open && sheet.fold) {
+      const { group, unfold } = models.foldedPaper(sheet, sheet.fold, "#fffdf6", RECEIPT.curl);
+      strip = { job: open, shown: 0, unfold };
+      receipt.clear().add(group);
+    } else receipt.clear().add(card(sheet, "#fffdf6", { curl: RECEIPT.curl }));
+    dirty = true;
+  }
+  function foldReceipt(dt: number) {
+    if (current !== "work" || !phone) opened = undefined;
+    if (!strip) {
+      if (opened) printReceipt(opened);
+      return;
+    }
+    const due = strip.job === opened;
+    if (due && strip.shown === 1) return;
+    strip.shown = still ? +due : THREE.MathUtils.clamp(strip.shown + (due ? dt / 0.55 : -dt / 0.25), 0, 1);
+    if (!due && !strip.shown) return printReceipt();
+    longer = strip.unfold(1 - (1 - strip.shown) ** 3) * RECEIPT.scale;
+    dirty = true;
+  }
+
+  function show(job: Job) {
+    showing = job;
+    if (cards.has(job)) return;
+    const sheet = papers.jobCard(job);
+    const object = card(sheet, "#ffe998", { curl: 0.1 });
+    const pin = dome("#ff8a4d");
+    pin.position.set(sheet.w / 2 - 0.2, sheet.h / 2 - 0.08, 0.05);
+    object.add(pin);
+    object.visible = false;
+    const z = 0.55;
     const [cx, cy] = CENTERS.work;
-    const at = (part: number) => RECEIPT.y + (0.5 - part) * receipt!.h * RECEIPT.scale;
-    const scale = phone ? 0.77 : 1;
-    const half = (note.object.userData.h * scale) / 2;
-    const middle = at(hot.y + hot.h / 2);
-    const under = at(hot.y + hot.h) - half - 0.04;
-    const y = phone ? (under - half > -1.5 ? under : at(hot.y) + half + 0.04) : middle;
-    const limit = Math.max(0, 1.22 - half);
-    note.object.scale.setScalar(scale);
-    note.object.position.x = cx + (phone ? RECEIPT.x + 0.02 : 0.58);
-    note.object.position.y = cy + (phone ? y : THREE.MathUtils.clamp(y, -limit, limit));
+    object.position.set(cx + CARD.x, cy + CARD.top - sheet.h / 2, z);
+    scene.add(object);
+    touchable.push(object);
+    cards.set(job, { object, z, rotation: 0.02, shown: 0, swing: 0.5 });
   }
   const showJob = (company?: string) => {
-    mouse = undefined;
-    showNote(receipt?.hot.find(({ job }) => job && job.company === company));
+    const job = WORK.find((candidate) => candidate.company === company);
+    focused = !!job;
+    if (job) show(job);
   };
+  /** Holds the card for whatever is at a point: a job on the receipt, or the card itself. */
+  function point(event: MouseEvent) {
+    const { hot, object } = hit(event);
+    const onCard = !!object && object === cards.get(showing)?.object;
+    held = !!hot?.job || onCard;
+    if (hot?.job) show(hot.job);
+    return hot;
+  }
+  function turnCards(now: number, scroll: number, dt: number) {
+    const up = !!logos && beatsInto(shots, "work", scroll) >= 1;
+    if (up) show(showing);
+    if (current !== "work") held = false;
+    if (held || focused || opened || !up || current !== "work") shownAt = now;
+    // long enough to read it
+    else if (!still && now - shownAt > 2500 + showing.details.join().length * 24) {
+      show(WORK[(WORK.indexOf(showing) + 1) % WORK.length]);
+      shownAt = now;
+    }
+    for (const [job, item] of cards) swing(item, up && job === showing, dt);
+  }
 
   /* ---------- camera ---------- */
   let pose: Pose | undefined;
   let current: ChapterId | undefined;
   const ease = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
-  const poseFor = ({ x, y, w, h, yaw, roll, lift }: Shot): Pose => ({
-    x,
-    y,
-    distance: Math.max((h * height) / (height - NAV), w / camera.aspect) / 2 / halfView,
-    yaw,
-    roll,
-    lift,
-  });
+  function poseFor({ chapter, opens, x, y, w, h, yaw, roll, lift }: Shot): Pose {
+    // step back from the receipt to fit what's unfolded
+    if (longer && chapter === "work" && !opens) {
+      y -= longer / 2;
+      h = Math.max(h, 2.6 + longer);
+    }
+    const distance = Math.max((h * height) / (height - NAV), w / camera.aspect) / 2 / halfView;
+    return { x, y, distance, yaw, roll, lift };
+  }
   function aim(scroll: number): { shot: Shot; goal: Pose } {
     const found = shots.findIndex((shot) => scroll < shot.end);
     const index = found < 0 ? shots.length - 1 : found;
@@ -451,7 +501,7 @@ export async function openFridge({ canvas, track, signal, onChapter }: Options):
 
   /* ---------- frame ---------- */
   let last = 0,
-    opened = 0,
+    start = 0,
     frame = 0;
   function swing(item: Swinging, due: boolean, dt: number) {
     if (item.shown === (due ? 1 : 0)) return;
@@ -473,12 +523,12 @@ export async function openFridge({ canvas, track, signal, onChapter }: Options):
     for (const item of drops) {
       const due =
         item.chapter === "start"
-          ? now - opened > 250 + item.beat * 90
+          ? now - start > 250 + item.beat * 90
           : beatsInto(shots, item.chapter, scroll) >= item.beat;
       swing(item, due, dt);
     }
-    if (open && mouse && current !== "work") showNote();
-    for (const [hot, note] of notes) swing(note, hot === open, dt);
+    turnCards(now, scroll, dt);
+    foldReceipt(dt);
 
     if (whiteboard) {
       const written = Math.floor((beatsAfter(shots, "contact", scroll) + 0.6) * 2.6);
@@ -508,7 +558,7 @@ export async function openFridge({ canvas, track, signal, onChapter }: Options):
         moved += Math.abs(step);
       }
       if (moved > 1e-5) dirty = true;
-      if (moved > 1e-3 && open && mouse) showNote(jobAt(mouse)); // it scrolled out from under the mouse
+      if (moved > 1e-3 && mouse && current === "work") point(mouse); // things moved under the mouse
     }
     if (shot.chapter !== current) onChapter((current = shot.chapter));
     if (!dirty) return;
@@ -567,22 +617,23 @@ export async function openFridge({ canvas, track, signal, onChapter }: Options):
 
   const ray = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
-  function hotAt({ clientX, clientY }: MouseEvent): papers.Hot | undefined {
+  /** What's at a point: the thing on the fridge, and the link or job on it. */
+  function hit({ clientX, clientY }: MouseEvent): { hot?: papers.Hot; object?: THREE.Object3D | null } {
     pointer.set((clientX / width) * 2 - 1, 1 - (clientY / height) * 2);
     ray.setFromCamera(pointer, camera);
     const visible = touchable.filter((object) => object.visible);
     const [front] = ray.intersectObjects(visible); // on layer 0, so the paper is hit and not its ink
-    const ink = front?.object.parent?.children.find((mesh) => mesh.userData.hot);
-    if (!ink || !front.uv) return;
+    const object = front?.object.parent;
+    const ink = object?.children.find((mesh) => mesh.userData.hot);
+    if (!ink || !front.uv) return { object };
     const { x } = front.uv,
       y = 1 - front.uv.y;
     const hot = ink.userData.hot as papers.Hot[];
-    return hot.find((area) => x >= area.x && x <= area.x + area.w && y >= area.y && y <= area.y + area.h);
+    return {
+      object,
+      hot: hot.find((area) => x >= area.x && x <= area.x + area.w && y >= area.y && y <= area.y + area.h),
+    };
   }
-  const jobAt = (event: MouseEvent) => {
-    const hot = hotAt(event);
-    return hot?.job && hot;
-  };
 
   function listen() {
     addEventListener("resize", resize, { signal });
@@ -590,26 +641,30 @@ export async function openFridge({ canvas, track, signal, onChapter }: Options):
       "pointermove",
       (event) => {
         if (event.pointerType === "touch") return;
-        const hot = hotAt(event);
-        canvas.classList.toggle("hot", !!hot?.href);
         mouse = event;
-        showNote(hot?.job && hot);
+        canvas.classList.toggle("hot", !!point(event)?.href);
       },
       { signal },
     );
-    canvas.addEventListener("pointerleave", (event) => event.pointerType !== "touch" && showNote(), { signal });
+    canvas.addEventListener(
+      "pointerleave",
+      () => {
+        mouse = undefined;
+        held = false;
+      },
+      { signal },
+    );
     canvas.addEventListener(
       "click",
       (event) => {
-        const hot = hotAt(event);
+        const { hot } = hit(event);
         const href = hot?.href;
         if (href?.startsWith("mailto:")) location.href = href;
         else if (href) window.open(href, "_blank", "noopener");
         // hovering already does this for a mouse
-        if ((event as PointerEvent).pointerType === "mouse") return;
-        const tappedNote = open && ray.intersectObject(notes.get(open)!.object).length;
-        mouse = event;
-        showNote(hot?.job && hot !== open && !tappedNote ? hot : undefined);
+        if (href || (event as PointerEvent).pointerType === "mouse") return;
+        if (!phone) point(event);
+        else if (hot?.job) show((opened = hot.job === opened ? undefined : hot.job) ?? showing);
       },
       { signal },
     );
@@ -669,7 +724,7 @@ export async function openFridge({ canvas, track, signal, onChapter }: Options):
     clearTarget?.dispose();
     renderer.dispose();
   });
-  const [room, start] = await Promise.all([
+  const [room, first] = await Promise.all([
     fetchRoom(signal),
     pictures("jsit", "booth", "chair"),
     document.fonts.load('700 10px "Pixelify"'),
@@ -677,10 +732,10 @@ export async function openFridge({ canvas, track, signal, onChapter }: Options):
   ]);
   signal.throwIfAborted();
   scene.add(buildRoom(room));
-  buildStart(start);
+  buildStart(first);
   resize();
   listen();
-  opened = last = performance.now();
+  start = last = performance.now();
   frame = requestAnimationFrame(tick);
 
   void (async () => {

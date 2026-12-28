@@ -1,11 +1,13 @@
 // Everything printed on the fridge, drawn to canvases. Sizes are in hundredths of a world unit.
 // Type is Pixelify Sans over Geist Pixel.
+import { ICONS } from "@/components/Icon";
 import {
   type Article,
   CONTACT_NOTE,
   ELSEWHERE,
   EMAIL,
   INTRO,
+  type IconName,
   type Job,
   LINKEDIN,
   LOFI,
@@ -13,7 +15,6 @@ import {
   MIXES,
   OUTSIDE,
   PATH,
-  PEDESTAL,
   PROJECTS,
   READING,
   SPOTIFY,
@@ -188,6 +189,15 @@ class Pen {
     this.rect(x, y + drop, width, 0.7, color);
     return width;
   }
+  icon(name: IconName, x: number, y: number, size: number, href: string) {
+    this.g.save();
+    this.g.translate(x, y);
+    this.g.scale(size / 24, size / 24);
+    this.g.fillStyle = BLUE;
+    this.g.fill(new Path2D(ICONS[name]));
+    this.g.restore();
+    this.link(x - 3, y - 2, size + 6, size + 4, href);
+  }
   rect(x: number, y: number, w: number, h: number, color: string) {
     this.g.fillStyle = color;
     this.g.fillRect(x, y, w, h);
@@ -226,16 +236,16 @@ function sheet(w: number, h: number, tint: string, draw: (pen: Pen) => void): Sh
 
 /* ---------- the cards ---------- */
 export const hello = () =>
-  sheet(196, 93, "#ffd95e", (pen) => {
+  sheet(196, 105, "#ffd95e", (pen) => {
     pen.text(INTRO.title, 11, 31, 17, { big: true, color: RED });
     pen.wrap(INTRO.body, 11, 48, 176, 14, 11.4);
   });
 
 export const path = () =>
-  sheet(150, 196, "#ffd6de", (pen) => {
+  sheet(150, 200, "#ffd6de", (pen) => {
     const x = 11,
-      size = 9.6,
-      leading = 12.5;
+      size = 9.4,
+      leading = 12.2;
     let y = 24;
     pen.text(PATH.title, x, y, 18, { big: true, color: RED });
     y += 20;
@@ -250,15 +260,50 @@ export const path = () =>
     pen.text(PATH.finished, x, y, size);
     y += 22;
     pen.text("also", x, y, size, { color: RED });
-    for (const fact of PATH.also) pen.text(fact, x, (y += leading), size);
+    y += leading + 1;
+    for (const { text, href, icon } of PATH.also) {
+      if (href) {
+        const width = pen.anchor(text, x, y, size, href);
+        if (icon) pen.icon(icon, x + width + 5, y - size + 0.6, size * 1.15, href);
+      } else y = pen.wrap(text, x, y, 130, leading - 1, size) + 3;
+    }
   });
 
-export const receipt = (logos: Record<LogoName, Picture>) =>
-  sheet(150, 252, "#ffdcbc", (pen) => {
-    const left = 9,
-      indent = 30,
-      right = 142,
-      small = 7;
+/** Bullets, then links in a row. Returns the baseline for what comes next. */
+function bullets(pen: Pen, { details, links = [] }: Job, x: number, y: number, max: number, size: number) {
+  const leading = size * 1.26,
+    indent = size;
+  for (const detail of details) {
+    pen.rect(x, y - size * 0.52, size * 0.36, size * 0.36, RED);
+    y = pen.wrap(detail, x + indent, y, max - indent, leading, size) + size * 0.4;
+  }
+  let left = x + indent;
+  for (const { label, href } of links) left += pen.anchor(label, left, y + 1.5, size * 0.93, href) + size;
+  return y + (links.length && size * 1.55);
+}
+/** The height of those bullets. */
+function bulletsHeight({ details, links }: Job, max: number, size: number) {
+  const g = (mask ??= newCanvas(1, 1)[1]);
+  const lines = details.reduce((sum, detail) => sum + wrapped(g, detail, max - size, fontOf(size)).length, 0);
+  return lines * size * 1.26 + details.length * size * 0.4 + (links ? size * 1.55 : 0);
+}
+
+/** A strip across a sheet that folds away like an accordion, in units from the sheet's top. */
+export type Fold = { from: number; length: number; panels: number };
+/** The work receipt. On phones each job can be opened, and `open` has its details in a strip below it. */
+export function receipt(
+  logos: Record<LogoName, Picture>,
+  { phone, open }: { phone: boolean; open?: Job },
+): Sheet & { fold?: Fold } {
+  const left = 9,
+    indent = 30,
+    right = 142,
+    small = 7,
+    print = 7.8;
+  const length = open ? bulletsHeight(open, right - left, print) + 13 : 0;
+  const panels = 2 * Math.max(1, Math.round(length / 44));
+  let fold: Fold | undefined;
+  const paper = sheet(150, 252 + length, "#ffdcbc", (pen) => {
     let y = 23;
     pen.text("work", 75, y, 20, { big: true, align: "center" });
     pen.dots(left, (y += 9), right - left);
@@ -272,7 +317,9 @@ export const receipt = (logos: Record<LogoName, Picture>) =>
         h = logo.height * k;
       pen.g.drawImage(logo, left + 8 - w / 2, y + 1.5 - h / 2, w, h);
       const width = pen.text(job.company, indent, y, 8.4);
-      for (let x = 0; x < width - 1; x += 2.4) pen.rect(indent + x, y + 2, 1.2, 0.8, RED); // there's more
+      // there's more
+      if (phone) pen.text(job === open ? "-" : "+", indent + width + 5, y, 8.4, { color: RED });
+      for (let x = 0; x < width - 1; x += 2.4) pen.rect(indent + x, y + 2, 1.2, 0.8, RED);
       if (job.when) pen.text(job.when, right, y, small, { align: "right" });
       y += 9.4;
       for (const role of job.roles) {
@@ -282,7 +329,24 @@ export const receipt = (logos: Record<LogoName, Picture>) =>
           y += 9;
         }
       }
-      pen.area(0, top, 150, y - top - 3, { job });
+      pen.area(0, top, 150, y - top - 4, { job });
+      if (job === open) {
+        const from = y - 4;
+        fold = { from: from / 100, length: length / 100, panels };
+        pen.rect(0, from, 150, length, "#fff1bd");
+        for (let i = 0; i < panels; i++)
+          pen.fade(
+            0,
+            from + (i * length) / panels,
+            150,
+            length / panels,
+            "#ffd95e",
+            i % 2 ? 0.3 : -0.1,
+            i % 2 ? -0.1 : 0.3,
+          );
+        bullets(pen, job, left, from + 13, right - left, print);
+        y += length;
+      }
       y += 5.4;
     }
     pen.dots(left, (y -= 5), right - left);
@@ -291,28 +355,14 @@ export const receipt = (logos: Record<LogoName, Picture>) =>
     pen.text(STARTUPS_ADVISED, right, y, small, { align: "right" });
     pen.text("linkedin.com/in/vishaaly", 75, y + 17, small, { align: "center", color: BLUE, href: LINKEDIN });
   });
-
-/** A note with more about one job. */
-export function jobNote({ company, details }: Job) {
-  const size = 9,
-    leading = 11.6,
-    gap = 5,
-    max = 146;
-  const g = (mask ??= newCanvas(1, 1)[1]);
-  const lines = details.reduce((sum, detail) => sum + wrapped(g, detail, max, fontOf(size)).length, 0);
-  return sheet(172, 54 + lines * leading + details.length * gap, "#b3dda6", (pen) => {
-    pen.text(company, 12, 27, 17, { big: true, color: GREEN });
-    let y = 45;
-    for (const detail of details) y = pen.wrap(detail, 12, y, max, leading, size) + gap;
-  });
+  return { ...paper, fold };
 }
 
-export const pedestal = () =>
-  sheet(172, 84, "#ffd95e", (pen) => {
-    pen.text(PEDESTAL.title, 10, 26, 15, { big: true, color: RED });
-    const y = pen.wrap(PEDESTAL.body, 10, 40, 154, 10.4, 8.2) + 2;
-    let x = 10;
-    for (const { label, href } of PEDESTAL.links) x += pen.anchor(label, x, y, 7.2, href) + 8;
+/** A card with more about one job. */
+export const jobCard = (job: Job) =>
+  sheet(200, 45 + bulletsHeight(job, 178, 8.4), "#ffd95e", (pen) => {
+    pen.text(job.company, 11, 27, 16, { big: true, color: RED });
+    bullets(pen, job, 12, 43, 178, 8.4);
   });
 
 export const menu = () =>

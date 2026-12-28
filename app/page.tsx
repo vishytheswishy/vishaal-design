@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Fridge } from "@/components/Fridge";
 import { ALBUM, LOGOS, PHOTOS } from "@/content/photos";
+import { Icon } from "@/components/Icon";
 import {
   type Article,
   type ChapterId,
@@ -11,7 +12,6 @@ import {
   MIXES,
   OUTSIDE,
   PATH,
-  PEDESTAL,
   PROJECTS,
   READING,
   SITE,
@@ -37,8 +37,16 @@ export default function Page() {
           </p>
           <p>also:</p>
           <ul>
-            {PATH.also.map((fact) => (
-              <li key={fact}>{fact}</li>
+            {PATH.also.map(({ text, href, icon }) => (
+              <li key={text}>
+                {href ? (
+                  <a href={href}>
+                    {text} {icon && <Icon name={icon} />}
+                  </a>
+                ) : (
+                  text
+                )}
+              </li>
             ))}
           </ul>
         </Section>
@@ -63,21 +71,26 @@ export default function Page() {
                         <li key={detail}>{detail}</li>
                       ))}
                     </ul>
+                    {job.links && (
+                      <p className="links">
+                        {job.links.map((link) => (
+                          <a
+                            key={link.href}
+                            href={link.href}
+                            data-job={job.company}
+                            aria-label={`${link.label} on ${job.company}`}
+                          >
+                            {link.label}
+                          </a>
+                        ))}
+                      </p>
+                    )}
                   </details>
                 </div>
               </li>
             ))}
           </ul>
           <p>startups advised: {STARTUPS_ADVISED}</p>
-          <h3>{PEDESTAL.title}</h3>
-          <p>{PEDESTAL.body}</p>
-          <p className="links">
-            {PEDESTAL.links.map((link) => (
-              <a key={link.href} href={link.href} aria-label={`${link.label} on ${PEDESTAL.title}`}>
-                {link.label}
-              </a>
-            ))}
-          </p>
         </Section>
         <Section id="projects" title="projects">
           {PROJECTS.map((project) => (

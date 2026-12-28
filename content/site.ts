@@ -6,12 +6,14 @@ export type Link = { label: string; href: string };
 export const SITE = {
   url: "https://vishaal.design",
   name: "vishaal yalamanchali",
-  description: "design portfolio. i'm a member of technical staff at darkmatter in san francisco.",
+  description:
+    "welcome to my design portfolio, currently i live in sf and am a member of technical staff at darkmatter",
 };
 
 export const EMAIL = "vishaal.yalaman@gmail.com";
 export const SPOTIFY = "https://open.spotify.com/user/22r7genjh464siu4g3v2ndcbq";
 export const LINKEDIN = "https://www.linkedin.com/in/vishaaly/";
+export const INSTAGRAM = "https://www.instagram.com/largefreakingsofa/";
 
 export const INTRO = {
   title: "vishaal yalamanchali",
@@ -23,12 +25,11 @@ export const PATH = {
   dropped: ["biology (pre-med)", "aerospace engineering", "bioinformatics"],
   finished: "computer science",
   also: [
-    "left school more than once",
-    "lived in my car",
-    "worked at mcdonald's",
-    "waited at mori kitchen",
-    "had photos published",
-  ],
+    { text: "dropped out 3x" },
+    { text: "lived in my car (rip thomas)" },
+    { text: "worked at mcdonalds and a ramen restaurant" },
+    { text: "into photography :)", href: INSTAGRAM, icon: "instagram" },
+  ] as { text: string; href?: string; icon?: IconName }[],
 };
 
 export type LogoName = "darkmatter" | "pedestal" | "eclipse" | "medeloop" | "aws" | "egnyte";
@@ -38,8 +39,9 @@ export type Job = {
   company: string;
   when?: string;
   roles: { lines: string[]; when?: string }[];
-  /** Shown on a note when the job is hovered, tapped or focused. */
+  /** Bullets on the job's card, and in the section of the receipt that unfolds on phones. */
   details: string[];
+  links?: Link[];
 };
 
 export const WORK: Job[] = [
@@ -48,7 +50,10 @@ export const WORK: Job[] = [
     company: "darkmatter",
     when: "now",
     roles: [{ lines: ["member of technical staff"] }],
-    details: ["ai infrastructure, wherever you operate.", "my current role."],
+    details: [
+      "i'm a member of technical staff on the founding team.",
+      "darkmatter builds ai infrastructure that runs wherever you operate.",
+    ],
   },
   {
     logo: "pedestal",
@@ -56,9 +61,17 @@ export const WORK: Job[] = [
     when: "01/25",
     roles: [{ lines: ["founding engineer, hire no. 1,", "then head of product,", "now advisor"] }],
     details: [
-      "ai agents for supply chains. maersk uses it to answer customs questions.",
-      "first hire. head of product for my last six months.",
-      "the company raised a $4.7m seed in november 2026.",
+      "i joined as the first hire, then led product for my last six months.",
+      "i helped close maersk, wayfair and every current customer.",
+      "we reached $xm in revenue within the year, and i'm still an advisor.",
+    ],
+    links: [
+      {
+        label: "techcrunch",
+        href: "https://techcrunch.com/2026/11/17/pedestal-ai-raises-4-7-million-to-agentify-the-supply-chain/",
+      },
+      { label: "maersk story", href: "https://www.pedestal.ai/customers/maersk" },
+      { label: "linkedin", href: "https://www.linkedin.com/posts/friday-brief-w47-ugcPost-7529456973218508800-5dDQ/" },
     ],
   },
   {
@@ -66,7 +79,10 @@ export const WORK: Job[] = [
     company: "eclipse vc",
     when: "11/24",
     roles: [{ lines: ["engineer in residence"] }],
-    details: ["in residence from november 2024 to january 2025.", "left to be pedestal's first hire."],
+    details: [
+      "i was an engineer in residence from november 2024 to january 2025.",
+      "i left to become the first hire at pedestal.",
+    ],
   },
   {
     logo: "medeloop",
@@ -74,9 +90,9 @@ export const WORK: Job[] = [
     when: "04/24",
     roles: [{ lines: ["ml engineer, clinical research"] }],
     details: [
-      "machine learning infrastructure for early-stage clinical research.",
-      "led a grants agent, built on a custom agent framework and lora adapters.",
-      "built a knowledge graph agent. it linked lipase levels in pediatric patients to motor tics.",
+      "i built infrastructure for petabyte-scale clinical agents.",
+      "i led a grants agent, built on a custom agent framework and lora adapters.",
+      "i built a knowledge graph agent that linked lipase levels in pediatric patients to motor tics.",
     ],
   },
   {
@@ -88,10 +104,10 @@ export const WORK: Job[] = [
       { lines: ["intern"], when: "06/21" },
     ],
     details: [
-      "advised 800+ fintech and gen ai startups, then 100+ high-priority gen ai ones.",
-      "built salesparty, recognized at the q3 2023 all hands.",
-      "startup solutions architect of h1 2023, and sa builder of 2023.",
-      "as an intern, built a tool to track feature requests. traction on startup requests went up 78%.",
+      "i advised 800+ fintech and gen ai startups, then 100+ high-priority gen ai ones.",
+      "i built salesparty, which was recognized at the q3 2023 all hands.",
+      "i was named startup solutions architect of h1 2023 and sa builder of 2023.",
+      "as an intern, i built a feature request tracker that raised traction on startup requests by 78%.",
     ],
   },
   {
@@ -99,23 +115,13 @@ export const WORK: Job[] = [
     company: "egnyte",
     when: "01/21",
     roles: [{ lines: ["software intern"] }],
-    details: ["moved the permissions tree out of the jvm.", "read performance went up 23%."],
+    details: [
+      "as a software intern, i moved the permissions tree out of the jvm.",
+      "that improved read performance by 23%.",
+    ],
   },
 ];
 export const STARTUPS_ADVISED = "800+";
-
-export const PEDESTAL = {
-  title: "pedestal",
-  body: "helped close maersk, wayfair and every current customer. reached $xm in rev within the year.",
-  links: [
-    {
-      label: "techcrunch",
-      href: "https://techcrunch.com/2026/11/17/pedestal-ai-raises-4-7-million-to-agentify-the-supply-chain/",
-    },
-    { label: "maersk story", href: "https://www.pedestal.ai/customers/maersk" },
-    { label: "linkedin", href: "https://www.linkedin.com/posts/friday-brief-w47-ugcPost-7529456973218508800-5dDQ/" },
-  ] satisfies Link[],
-};
 
 export const PROJECTS: { name: string; year: string; body: string; links: Link[] }[] = [
   {
@@ -195,7 +201,7 @@ export const ELSEWHERE: (Link & { icon: IconName })[] = [
   { label: "github", icon: "github", href: "https://github.com/vishytheswishy" },
   { label: "hugging face", icon: "huggingface", href: "https://huggingface.co/VishaalY" },
   { label: "linkedin", icon: "linkedin", href: LINKEDIN },
-  { label: "instagram", icon: "instagram", href: "https://www.instagram.com/largefreakingsofa/" },
+  { label: "instagram", icon: "instagram", href: INSTAGRAM },
 ];
 
 /** The three newest playlists. `bun run mixes` refreshes them. */
